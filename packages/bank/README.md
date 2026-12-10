@@ -2,7 +2,7 @@
 
 Bank accounts and Payments for Autessa apps. Read the bank accounts, balances and transactions of the bank connections you may use, and the transfers on them.
 
-> Private preview. Not yet released.
+> Early release (0.x): APIs may change before 1.0.
 
 ## How access works
 

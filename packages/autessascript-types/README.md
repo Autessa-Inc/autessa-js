@@ -2,7 +2,7 @@
 
 Catch mistakes in AutessaScript tools before you deploy them. For developers editing `.as` files in VS Code and other editors: autocomplete and type checks. It covers the whole `autessa.*` SDK (every namespace, method, request and response) and the built-in helpers (`variables`, `response`, `api`, `llm`, `secrets` and the rest).
 
-> Private preview. Not yet released.
+> Early release (0.x): APIs may change before 1.0.
 
 ## Quickstart
 

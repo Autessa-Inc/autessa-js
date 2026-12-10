@@ -2,7 +2,7 @@
 
 Stop clicking the same tenant together by hand in every environment. The Autessa CDK is for teams who want their Autessa tables, AutessaScript tools, agents, React apps, phone numbers and permissions in a repo: define them in TypeScript (or YAML), test them on your machine, preview every change, then deploy to one tenant or many.
 
-> Private preview. Not yet released.
+> Early release (0.x): APIs may change before 1.0.
 
 ## Before you start
 

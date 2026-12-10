@@ -2,7 +2,7 @@
 
 Keep a person in the loop before your agent does something risky. For developers whose agents move money, send messages or change records: ask a person to approve the action and wait for the answer. Approvers decide in Autessa.
 
-> Private preview. Not yet released.
+> Early release (0.x): APIs may change before 1.0.
 
 ## Quickstart
 

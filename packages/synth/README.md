@@ -13,7 +13,7 @@ console.log(rows[0]);
 
 With only a description, `generate` proposes the columns itself: `await synth.generate({ description: 'support tickets for a bike shop', rowCount: 20 })`.
 
-> Private preview. Not yet released.
+> Early release (0.x): APIs may change before 1.0.
 
 ## Install
 

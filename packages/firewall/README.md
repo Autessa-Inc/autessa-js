@@ -7,7 +7,7 @@ Stop prompt injection, data leaks and risky tool calls in your AI agent. For dev
 - the caller's voice,
 - the tool definitions your agent is given.
 
-> Private preview. Not yet released.
+> Early release (0.x): APIs may change before 1.0.
 
 ## Quickstart
 

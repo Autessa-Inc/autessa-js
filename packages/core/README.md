@@ -2,7 +2,7 @@
 
 Call any Autessa endpoint, or check Autessa webhooks, with keys, retries and errors handled. For developers who need an endpoint no feature package wraps yet. It is the shared client behind every Autessa package: keys, retries, typed errors, one pagination iterator, webhook checks, and typed API models.
 
-> Private preview. Not yet released.
+> Early release (0.x): APIs may change before 1.0.
 
 You rarely install this directly, because every feature package brings it. Use it to call an endpoint that has no wrapper yet, or to check webhooks.
 

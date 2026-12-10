@@ -2,7 +2,7 @@
 
 Send SMS and email from your code or your agent without wiring up a messaging provider. For teams on Autessa: messages go out through the numbers and senders your company already set up.
 
-> Private preview. Not yet released.
+> Early release (0.x): APIs may change before 1.0.
 
 ## Quickstart
 

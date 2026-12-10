@@ -2,7 +2,7 @@
 
 Let your AI agent pay for things without ever holding a card number. For developers whose agents buy supplies, start subscriptions or pay vendor bills: the agent asks to pay, Autessa checks the request against the card's limits, your payment rules and (optionally) an AI review, and a person approves it from a push notification when your rules say so. An approved purchase gets a single-use card locked to the merchant and amount; a subscription gets a reusable card locked to the merchant; a bill payment is sent as a bank transfer. Everything is paid from your company's prepaid balance.
 
-> Private preview. Not yet released.
+> Early release (0.x): APIs may change before 1.0.
 
 ## Quickstart
 

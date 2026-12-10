@@ -5,7 +5,7 @@ Ground your agent's answers in your own Autessa data. For developers building re
 - Filter rows.
 - Read files.
 
-> Private preview. Not yet released.
+> Early release (0.x): APIs may change before 1.0.
 
 ## Quickstart
 

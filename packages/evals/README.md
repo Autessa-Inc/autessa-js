@@ -2,7 +2,7 @@
 
 Find out how your agent behaves before your customers do. For teams shipping agents: grade conversations, and attack-test the agent before release with the Autessa attack simulator. It works with Autessa agents and with your own agent's HTTP endpoint.
 
-> Private preview. Not yet released.
+> Early release (0.x): APIs may change before 1.0.
 
 ## Quickstart
 

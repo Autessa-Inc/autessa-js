@@ -2,7 +2,7 @@
 
 Add guardrails, redaction, retrieval, phone lines and evals to your AI agent, or define a whole Autessa tenant in code. For TypeScript and JavaScript developers: install one feature package, the all-in-one `@autessa/sdk`, or the Autessa CDK.
 
-> Private preview. Not yet released.
+> Early release (0.x): APIs may change before 1.0. Not on npm yet: [install from GitHub](#install-before-release).
 
 **Docs:** https://docs.autessa.com | **Get an API key:** https://builder.autessa.com/get-api-key | See your credits and limits in [Usage & limits](https://builder.autessa.com/company/usage).
 

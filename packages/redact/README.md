@@ -7,7 +7,7 @@ Keep card numbers and personal data out of your call recordings and transcripts.
 
 Redaction always runs on the whole recording. For a live call, upload the audio in chunks as the call happens, then finalize it at the end.
 
-> Private preview. Not yet released.
+> Early release (0.x): APIs may change before 1.0.
 
 ## Quickstart
 

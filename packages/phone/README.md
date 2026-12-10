@@ -7,7 +7,7 @@ Put your agent on a phone line without running telephony yourself. For teams bui
 
 The brain is an Autessa agent, or your own agent over a websocket.
 
-> Private preview. Not yet released.
+> Early release (0.x): APIs may change before 1.0.
 
 ## Quickstart
 
