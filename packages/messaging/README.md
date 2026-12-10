@@ -1,0 +1,57 @@
+# @autessa/messaging
+
+Send SMS and email from your code or your agent without wiring up a messaging provider. For teams on Autessa: messages go out through the numbers and senders your company already set up.
+
+> Private preview. Not yet released.
+
+## Quickstart
+
+**1. Install**
+
+```bash
+npm install @autessa/messaging
+```
+
+Not on npm yet: until release, [install from a clone](../../README.md#install-before-release).
+
+**2. Set your key.** A developer key from [Get a free API key](https://builder.autessa.com/get-api-key) works ([which key for which package](../../README.md#keys)).
+
+```bash
+export AUTESSA_API_KEY="<keyId>:<secret>"
+```
+
+On Windows (PowerShell):
+
+```powershell
+$env:AUTESSA_API_KEY = "<keyId>:<secret>"
+```
+
+**3. Send**
+
+```ts
+import { Messaging } from '@autessa/messaging';
+
+const messaging = new Messaging();
+const sms = await messaging.sendSms({ to: '+15555550123', body: 'Your order 1042 has shipped.' });
+console.log(sms);
+```
+
+Expected output:
+
+```
+{ messageId: 'sms_5d1a', status: 'queued' }
+```
+
+## Reference
+
+| Method | |
+|---|---|
+| `sendSms({ to, body, from? }, { sessionId? })` | `from` defaults to your company's number |
+| `sendEmail({ to, subject, body, html? }, { sessionId? })` | Set `html: true` when `body` is HTML |
+
+- **Errors:** if the message tool reports a problem, such as no SMS number set up, you get a `ToolError` with the reason.
+- **`sessionId`:** pass it to tie the message to a conversation, so the firewall checks and history line up.
+
+## License
+
+Apache-2.0.

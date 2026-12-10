@@ -1,0 +1,20 @@
+{
+  "name": "@autessa/autessascript-types",
+  "version": "0.1.0",
+  "description": "Editor types for AutessaScript: autocomplete and type checks for the autessa.* SDK and helpers in .as files.",
+  "license": "Apache-2.0",
+  "author": "Autessa, Inc.",
+  "homepage": "https://docs.autessa.com",
+  "repository": { "type": "git", "url": "git+https://github.com/Autessa-Inc/autessa-js.git", "directory": "packages/autessascript-types" },
+  "keywords": ["autessa", "autessascript", "types", "intellisense"],
+  "types": "./index.d.ts",
+  "exports": {
+    ".": { "types": "./index.d.ts" },
+    "./package.json": "./package.json"
+  },
+  "files": ["index.d.ts", "README.md", "LICENSE"],
+  "scripts": {
+    "generate": "node scripts/generate.mjs",
+    "typecheck": "tsc -p tsconfig.json"
+  }
+}

@@ -1,0 +1,44 @@
+{
+  "name": "autessa-js",
+  "private": true,
+  "type": "module",
+  "description": "Autessa for TypeScript and JavaScript: standalone feature packages, the all-in-one SDK and the Autessa CDK.",
+  "license": "Apache-2.0",
+  "workspaces": [
+    "packages/core",
+    "packages/firewall",
+    "packages/redact",
+    "packages/rag",
+    "packages/messaging",
+    "packages/phone",
+    "packages/evals",
+    "packages/approvals",
+    "packages/cards",
+    "packages/bank",
+    "packages/agents",
+    "packages/synth",
+    "packages/cdk",
+    "packages/sdk",
+    "packages/autessascript-types"
+  ],
+  "scripts": {
+    "generate": "tsx scripts/generate.ts",
+    "build": "npm run build --workspaces --if-present",
+    "typecheck": "npm run typecheck --workspaces --if-present && tsc -p examples/tsconfig.json",
+    "test": "vitest run",
+    "check": "npm run build && npm run typecheck && npm test"
+  },
+  "devDependencies": {
+    "@anthropic-ai/sdk": "1.3.0",
+    "@types/node": "^22.10.0",
+    "@types/react": "^19.3.0",
+    "openapi-typescript": "^7.13.0",
+    "tsup": "^9.0.0",
+    "tsx": "^4.23.15",
+    "typescript": "~5.9.3",
+    "vitest": "^4.1.12"
+  },
+  "engines": {
+    "node": ">=18"
+  }
+}

@@ -1,0 +1,10 @@
+stages:
+  - name: dev
+    tenant: tn_dev_example
+    deployKeyEnv: AUTESSA_DEPLOY_KEY_DEV
+    variables: { greeting: "Hi, this is the dev support line." }
+  - name: prod
+    tenant: tn_prod_example
+    deployKeyEnv: AUTESSA_DEPLOY_KEY_PROD
+    variables: { greeting: "Thanks for calling. How can I help?" }
+    permissions: { drift: report }

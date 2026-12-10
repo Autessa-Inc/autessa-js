@@ -1,0 +1,36 @@
+{
+  "name": "@autessa/cards",
+  "version": "0.1.0",
+  "description": "Autessa Agent Cards: let an AI agent ask to pay, wait for the decision, and use the approved card or bill payment without the card number ever reaching the model.",
+  "license": "Apache-2.0",
+  "author": "Autessa, Inc.",
+  "homepage": "https://docs.autessa.com",
+  "repository": { "type": "git", "url": "git+https://github.com/Autessa-Inc/autessa-js.git", "directory": "packages/cards" },
+  "keywords": ["autessa", "ai-agents", "agent-payments", "virtual-cards", "bill-pay", "human-in-the-loop"],
+  "type": "module",
+  "sideEffects": false,
+  "main": "./dist/index.cjs",
+  "module": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "import": { "types": "./dist/index.d.ts", "default": "./dist/index.js" },
+      "require": { "types": "./dist/index.d.cts", "default": "./dist/index.cjs" }
+    },
+    "./playwright": {
+      "import": { "types": "./dist/playwright.d.ts", "default": "./dist/playwright.js" },
+      "require": { "types": "./dist/playwright.d.cts", "default": "./dist/playwright.cjs" }
+    },
+    "./package.json": "./package.json"
+  },
+  "files": ["dist", "README.md", "LICENSE"],
+  "engines": { "node": ">=18" },
+  "scripts": {
+    "prepack": "npm run build",
+    "build": "tsup",
+    "typecheck": "tsc -p tsconfig.json"
+  },
+  "dependencies": { "@autessa/core": "^0.1.0" },
+  "peerDependencies": { "playwright": ">=1.30" },
+  "peerDependenciesMeta": { "playwright": { "optional": true } }
+}

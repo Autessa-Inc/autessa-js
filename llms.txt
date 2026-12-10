@@ -1,0 +1,36 @@
+# autessa-js
+
+> Autessa for TypeScript and JavaScript: one small package per feature, the all-in-one @autessa/sdk, and the Autessa CDK (@autessa/cdk, CLI autessa-cdk).
+
+Status: private preview. Not on a package registry yet.
+
+- Install and quickstart: README.md
+- Docs: https://docs.autessa.com
+- Docs for LLMs: https://docs.autessa.com/llms.txt
+- Get an API key: https://builder.autessa.com/get-api-key
+- Your credits and limits (Usage & limits): https://builder.autessa.com/company/usage
+
+## Packages
+- packages/firewall/README.md
+- packages/redact/README.md
+- packages/rag/README.md
+- packages/messaging/README.md
+- packages/phone/README.md
+- packages/evals/README.md
+- packages/approvals/README.md
+- packages/cards/README.md
+- packages/bank/README.md
+- packages/agents/README.md
+- packages/synth/README.md
+- packages/sdk/README.md
+- packages/cdk/README.md
+- docs/cdk-reference.md
+- packages/core/README.md
+- packages/autessascript-types/README.md
+
+## Conventions
+- Key: the AUTESSA_API_KEY environment variable. Which key each package needs: the Keys table in README.md. The CDK uses deploy keys (AUTESSA_DEPLOY_KEY_<STAGE>).
+- Server: https://api.autessa.com, or AUTESSA_BASE_URL.
+- Agent Cards (@autessa/cards): give a model only modelSummary(request) or the adapters' card tools; cardDetails() is for checkout code only and never goes to a model or a log.
+- Bank accounts (@autessa/bank, scripts' bank.* and payments.*): a bank connection is a normal connector. People connect banks only on the Connectors tab; no SDK, CLI or script can link a bank or read its token. A caller uses the connections shared with its person, its app (connector.shareWithApp) or the company, the same rule as connector.getAuth; anything else answers CONNECTOR_NOT_FOUND. Scripts find connections with connector.listConnectors() and apps with Bank.list(). Full account numbers (bank.authNumbers) and moving money (payments.*) are script calls, never API calls.
+- A new account has no firewall policy, so the firewall reports (FLAG) and stops nothing until a policy is set to Enforce. Act on a verdict with stops(verdict), which is false in monitor mode.

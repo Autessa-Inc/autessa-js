@@ -1,0 +1,30 @@
+{
+  "name": "@autessa/bank",
+  "version": "0.1.0",
+  "description": "Autessa Bank accounts and Payments for apps: read the company's connected bank accounts, balances and transactions, and the transfers your app made, within the scopes a company Admin granted.",
+  "license": "Apache-2.0",
+  "author": "Autessa, Inc.",
+  "homepage": "https://docs.autessa.com",
+  "repository": { "type": "git", "url": "git+https://github.com/Autessa-Inc/autessa-js.git", "directory": "packages/bank" },
+  "keywords": ["autessa", "bank-accounts", "plaid", "payments", "ach", "accounting"],
+  "type": "module",
+  "sideEffects": false,
+  "main": "./dist/index.cjs",
+  "module": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "import": { "types": "./dist/index.d.ts", "default": "./dist/index.js" },
+      "require": { "types": "./dist/index.d.cts", "default": "./dist/index.cjs" }
+    },
+    "./package.json": "./package.json"
+  },
+  "files": ["dist", "README.md", "LICENSE"],
+  "engines": { "node": ">=18" },
+  "scripts": {
+    "prepack": "npm run build",
+    "build": "tsup",
+    "typecheck": "tsc -p tsconfig.json"
+  },
+  "dependencies": { "@autessa/core": "^0.1.0" }
+}

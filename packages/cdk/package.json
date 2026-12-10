@@ -1,0 +1,77 @@
+{
+  "name": "@autessa/cdk",
+  "version": "0.1.0",
+  "description": "Autessa CDK: define tables, tools, agents, apps, phone numbers and permissions in TypeScript, then build, diff and deploy them to one or many tenants.",
+  "license": "Apache-2.0",
+  "author": "Autessa, Inc.",
+  "homepage": "https://docs.autessa.com",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Autessa-Inc/autessa-js.git",
+    "directory": "packages/cdk"
+  },
+  "keywords": [
+    "autessa",
+    "cdk",
+    "infrastructure-as-code",
+    "deploy",
+    "ai-agents"
+  ],
+  "type": "module",
+  "main": "./dist/index.cjs",
+  "module": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "bin": {
+    "autessa-cdk": "./dist/bin.js"
+  },
+  "exports": {
+    ".": {
+      "import": {
+        "types": "./dist/index.d.ts",
+        "default": "./dist/index.js"
+      },
+      "require": {
+        "types": "./dist/index.d.cts",
+        "default": "./dist/index.cjs"
+      }
+    },
+    "./internal": {
+      "import": {
+        "types": "./dist/internal.d.ts",
+        "default": "./dist/internal.js"
+      },
+      "require": {
+        "types": "./dist/internal.d.cts",
+        "default": "./dist/internal.cjs"
+      }
+    },
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "dist",
+    "README.md",
+    "LICENSE"
+  ],
+  "engines": {
+    "node": ">=18"
+  },
+  "scripts": {
+    "prepack": "npm run build",
+    "build": "node -e \"require('fs').rmSync('dist',{recursive:true,force:true})\" && tsup",
+    "typecheck": "tsc -p tsconfig.json"
+  },
+  "dependencies": {
+    "@autessa/agents": "^0.1.0",
+    "@autessa/core": "^0.1.0",
+    "jiti": "^2.7.0",
+    "yaml": "^2.9.1"
+  },
+  "peerDependencies": {
+    "typescript": ">=4.7"
+  },
+  "peerDependenciesMeta": {
+    "typescript": {
+      "optional": true
+    }
+  }
+}

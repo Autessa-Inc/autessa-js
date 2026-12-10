@@ -1,0 +1,47 @@
+metadata: { name: harness-conformance }
+resources:
+  secretRefs:
+    - { logicalId: CarrierToken, name: carrier-token }
+  tables:
+    - logicalId: Orders
+      schema:
+        tableName: Orders
+        columnDefinitions:
+          - { columnName: orderId, columnType: SHORT_TEXT, required: true, indexed: true }
+          - { columnName: ownerEmail, columnType: SHORT_TEXT }
+          - { columnName: total, columnType: FLOAT }
+          - { columnName: note, columnType: SHORT_TEXT }
+          - { columnName: cardToken, columnType: SHORT_TEXT, masked: true }
+          - { columnName: state, columnType: SINGLE_SELECT, allowedValues: [OPEN, SHIPPED] }
+  agents:
+    - { logicalId: Helper, name: Helper, agent: { instructions: Help people. } }
+    - { logicalId: OrderDesk, name: OrderDesk, agent: { agentInstructions: Look orders up before answering., model: SMALL_INSTRUCTION_FOLLOWING, maxIterations: 2 }, toolRefs: [GetOrder] }
+  tools:
+    - logicalId: OrdersQuery
+      tool: { name: OrdersQuery, toolConfig: { toolType: AUTESSADB_QUERY_TABLE, config: { tableId: Orders, whereGroups: "@@{whereGroups}", orderBy: "@@{orderBy}", pageSize: "@@{pageSize}", cursor: "@@{cursor}" } } }
+    - logicalId: OrdersUpdate
+      tool: { name: OrdersUpdate, toolConfig: { toolType: AUTESSADB_UPDATE, config: { tableId: Orders, rowId: "@@{rowId}", values: "@@{values}" } } }
+    - logicalId: TextCustomer
+      tool: { name: TextCustomer, toolConfig: { toolType: SEND_SMS, config: { phoneConfigId: 1, toPhoneNumber: "@@{to}", message: "@@{message}" } } }
+    - { logicalId: GetOrder, source: tools/get_order.as, tool: { name: GetOrder, description: Look up an order by its id. } }
+    - { logicalId: SaveNote, source: tools/save_note.as }
+    - { logicalId: Ask, source: tools/ask.as }
+    - { logicalId: Notify, source: tools/notify.as }
+    - { logicalId: MissingGlobal, source: tools/missing_global.as }
+    - { logicalId: CallById, source: tools/call_by_id.as }
+    - { logicalId: Clock, source: tools/clock.as }
+    - { logicalId: Throws, source: tools/throws.as }
+    - { logicalId: Surface, source: tools/surface.as }
+permissions:
+  roles:
+    - logicalId: Customer
+      name: customer
+      tablePolicies:
+        - table: Orders
+          rowPredicate: { column: ownerEmail, equals: "{{user.email}}" }
+          columnRules:
+            - { columnName: total, visibility: MASKED, maskStrategy: LAST_FOUR, writable: false }
+            - { columnName: note, visibility: VISIBLE, writable: true }
+    - logicalId: Viewer
+      name: viewer
+      permissions: [ORDERS_READ]
