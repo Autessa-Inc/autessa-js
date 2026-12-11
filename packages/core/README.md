@@ -14,8 +14,6 @@ You rarely install this directly, because every feature package brings it. Use i
 npm install @autessa/core
 ```
 
-Not on npm yet: until release, [install from a clone](../../README.md#install-before-release).
-
 **2. Set your key.** Each feature takes a different key; see [which key for which package](../../README.md#keys).
 
 ```bash

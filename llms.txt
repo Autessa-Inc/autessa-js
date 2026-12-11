@@ -2,7 +2,7 @@
 
 > Autessa for TypeScript and JavaScript: one small package per feature, the all-in-one @autessa/sdk, and the Autessa CDK (@autessa/cdk, CLI autessa-cdk).
 
-Status: early release (0.x). Not on a package registry yet; install from GitHub.
+Status: early release (0.x). On npm under @autessa.
 
 - Install and quickstart: README.md
 - Docs: https://docs.autessa.com

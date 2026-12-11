@@ -2,7 +2,7 @@
 
 Add guardrails, redaction, retrieval, phone lines and evals to your AI agent, or define a whole Autessa tenant in code. For TypeScript and JavaScript developers: install one feature package, the all-in-one `@autessa/sdk`, or the Autessa CDK.
 
-> Early release (0.x): APIs may change before 1.0. Not on npm yet: [install from GitHub](#install-before-release).
+> Early release (0.x): APIs may change before 1.0.
 
 **Docs:** https://docs.autessa.com | **Get an API key:** https://builder.autessa.com/get-api-key | See your credits and limits in [Usage & limits](https://builder.autessa.com/company/usage).
 
@@ -14,8 +14,6 @@ Add guardrails, redaction, retrieval, phone lines and evals to your AI agent, or
 npm install @autessa/firewall      # one feature
 npm install @autessa/sdk           # or every feature
 ```
-
-Not on npm yet: until release, [install from a clone](#install-before-release).
 
 **2. Set your key.** A developer key from [Get a free API key](https://builder.autessa.com/get-api-key) works for the firewall. See [Keys](#keys) for the others.
 
@@ -46,38 +44,6 @@ FLAG [ 'PROMPT_INJECTION' ] false
 ```
 
 A new account has no enforcing firewall policy yet, so the firewall reports what it found (`FLAG`) and stops nothing. Set the policy to Enforce and add a rule in AI Application Firewall to block; `stops(verdict)` is then true.
-
-## Install before release
-
-Nothing is on npm yet, so build from a clone and install the packed files. The repos are private for now, so you need read access: sign in first with `gh auth login`, then `gh auth setup-git`.
-
-```bash
-git clone https://github.com/Autessa-Inc/autessa-js
-cd autessa-js
-npm ci
-npm run build
-mkdir -p ../autessa-packs
-# Pack @autessa/core plus the packages you want (each feature needs core; @autessa/cdk also needs @autessa/agents):
-npm pack --pack-destination ../autessa-packs -w @autessa/core -w @autessa/firewall
-cd ../your-app
-npm install ../autessa-packs/autessa-core-0.1.0.tgz ../autessa-packs/autessa-firewall-0.1.0.tgz
-```
-
-On Windows (PowerShell):
-
-```powershell
-git clone https://github.com/Autessa-Inc/autessa-js
-cd autessa-js
-npm ci
-npm run build
-New-Item -ItemType Directory -Force ..\autessa-packs | Out-Null
-# Pack @autessa/core plus the packages you want (each feature needs core; @autessa/cdk also needs @autessa/agents):
-npm pack --pack-destination ..\autessa-packs -w @autessa/core -w @autessa/firewall
-cd ..\your-app
-npm install ..\autessa-packs\autessa-core-0.1.0.tgz ..\autessa-packs\autessa-firewall-0.1.0.tgz
-```
-
-For `@autessa/sdk`, pack `@autessa/sdk` and every feature package (`-ws` packs them all), then install the `.tgz` files together. For the CDK, install `@autessa/cdk` (with core and agents) with `--save-dev`.
 
 ## Keys
 

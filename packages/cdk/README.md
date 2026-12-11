@@ -17,8 +17,6 @@ Stop clicking the same tenant together by hand in every environment. The Autessa
 npm install --save-dev @autessa/cdk
 ```
 
-Not on npm yet: until release, [install from a clone](../../README.md#install-before-release) (pack `@autessa/core`, `@autessa/agents` and `@autessa/cdk`).
-
 **2. Set your deploy key**
 
 ```bash

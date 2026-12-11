@@ -12,8 +12,6 @@ Catch mistakes in AutessaScript tools before you deploy them. For developers edi
 npm install --save-dev @autessa/autessascript-types
 ```
 
-Not on npm yet: until release, [install from a clone](../../README.md#install-before-release).
-
 **2. Treat `.as` files as JavaScript** in `.vscode/settings.json`:
 
 ```json

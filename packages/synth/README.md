@@ -21,8 +21,6 @@ With only a description, `generate` proposes the columns itself: `await synth.ge
 npm install @autessa/synth
 ```
 
-Not on npm yet: until release, [install from a clone](../../README.md#install-before-release).
-
 A developer key from [Get a free API key](https://builder.autessa.com/get-api-key) works ([which key for which package](../../README.md#keys)). Set it:
 
 ```bash

@@ -15,8 +15,6 @@ Ground your agent's answers in your own Autessa data. For developers building re
 npm install @autessa/rag
 ```
 
-Not on npm yet: until release, [install from a clone](../../README.md#install-before-release).
-
 **2. Set your key.** A developer key from [Get a free API key](https://builder.autessa.com/get-api-key) works. It acts as you, so it reaches only the tables and Drives you can open ([which key for which package](../../README.md#keys)).
 
 ```bash

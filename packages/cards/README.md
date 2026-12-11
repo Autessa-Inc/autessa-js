@@ -12,8 +12,6 @@ Let your AI agent pay for things without ever holding a card number. For develop
 npm install @autessa/cards
 ```
 
-Not on npm yet: until release, [install from a clone](../../README.md#install-before-release).
-
 **2. Set your key.** A company admin creates an API key in Settings > API keys with "Pay with Agent Cards" turned on, then binds a card to that key in Agent Cards ([which key for which package](../../README.md#keys)).
 
 ```bash

@@ -19,8 +19,6 @@ console.log((await agents.send(conversationId, 'Can I change the address?')).rep
 npm install @autessa/agents
 ```
 
-Not on npm yet: until release, [install from a clone](../../README.md#install-before-release).
-
 A developer key from [Get a free API key](https://builder.autessa.com/get-api-key) works. It acts as you, so it reaches only the agents you can open ([which key for which package](../../README.md#keys)). Set it:
 
 ```bash

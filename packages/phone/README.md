@@ -17,8 +17,6 @@ The brain is an Autessa agent, or your own agent over a websocket.
 npm install @autessa/phone
 ```
 
-Not on npm yet: until release, [install from a clone](../../README.md#install-before-release).
-
 **2. Set your key.** A developer key from [Get a free API key](https://builder.autessa.com/get-api-key) works when a company admin made it (you are one in the company you get when you sign up). Otherwise use an API key from Settings → API keys with the Phone numbers permission ([which key for which package](../../README.md#keys)).
 
 ```bash

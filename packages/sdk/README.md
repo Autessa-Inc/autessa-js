@@ -10,8 +10,6 @@ Every Autessa feature in one install, for developers who want more than one: the
 npm install @autessa/sdk
 ```
 
-Not on npm yet: until release, [install from a clone](../../README.md#install-before-release).
-
 Set your key. Each feature takes the key the [Keys table](../../README.md#keys) names for it; a developer key from [Get a free API key](https://builder.autessa.com/get-api-key) covers the firewall, SecurePass, evals, synthetic data, messaging, approvals, RAG, agents and (made by a company admin) phone. Agent Cards takes an API key with "Pay with Agent Cards" and a card bound to it.
 
 ```bash
