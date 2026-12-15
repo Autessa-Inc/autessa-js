@@ -1,13 +1,13 @@
 # @autessa/firewall
 
+Part of the official [Autessa TypeScript SDK](https://github.com/Autessa-Inc/autessa-js) for the Autessa enterprise AI agent platform. Needs an Autessa API key: [get a free developer key](https://builder.autessa.com/get-api-key), or see [which key each package needs](https://github.com/Autessa-Inc/autessa-js#keys).
+
 Stop prompt injection, data leaks and risky tool calls in your AI agent. For developers who run their own agent loop and want each turn checked before it goes ahead. It checks:
 - what users say,
 - which tools your agent calls, and what those tools return,
 - what your agent replies,
 - the caller's voice,
 - the tool definitions your agent is given.
-
-> Early release (0.x): APIs may change before 1.0.
 
 ## Quickstart
 
@@ -17,7 +17,7 @@ Stop prompt injection, data leaks and risky tool calls in your AI agent. For dev
 npm install @autessa/firewall
 ```
 
-**2. Set your key.** A developer key from [Get a free API key](https://builder.autessa.com/get-api-key) works ([which key for which package](../../README.md#keys)).
+**2. Set your key.** A developer key from [Get a free API key](https://builder.autessa.com/get-api-key) works ([which key for which package](https://github.com/Autessa-Inc/autessa-js/blob/main/README.md#keys)).
 
 ```bash
 export AUTESSA_API_KEY="<keyId>:<secret>"
@@ -138,7 +138,7 @@ if (verdict.action === 'CHALLENGE') {
 
 **When `proceed` is true, run the original request again**, with the same `sessionId`: the user's message, or the tool call. A pass verifies the session for the policy's verified time, so the rerun is checked as a verified person. Decide on `proceed`, not `passed`: `passed` is also true on a duress answer.
 
-**Duress.** A duress answer comes back as `passed: true` with `duress: true` (and `proceed: false`), so show the person a normal pass: someone watching them can't tell it from the real word. But don't run the step the challenge guarded, and don't run the check again (the session now counts as verified, so a rerun can come back allowed). At a tool call, give the model `That isn't available right now.` as the tool's result instead of running the tool; on a user message, answer with that text instead of calling the model. Keep refusing that step the same way for the rest of the session, and don't ask again. This is what an Autessa agent does after a duress answer. Your team is alerted by the server.
+**Duress.** A duress answer comes back as `passed: true` with `duress: true` (and `proceed: false`), so show the person a normal pass: someone watching them can't tell it from the real word. But don't run the step the challenge guarded. If you do run the check again, it comes back stopped: after the duress word the firewall answers every later step in the session that it would have challenged with `BLOCK`, a `DURESS` finding and `That isn't available right now.`, from any process and after a restart. At a tool call, give the model `That isn't available right now.` as the tool's result instead of running the tool; on a user message, answer with that text instead of calling the model. Keep refusing that step the same way for the rest of the session, and don't ask again. This is what an Autessa agent does after a duress answer. Your team is alerted by the server.
 
 ### Tool definitions
 

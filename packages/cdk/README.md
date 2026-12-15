@@ -1,13 +1,13 @@
 # @autessa/cdk
 
-Stop clicking the same tenant together by hand in every environment. The Autessa CDK is for teams who want their Autessa tables, AutessaScript tools, agents, React apps, phone numbers and permissions in a repo: define them in TypeScript (or YAML), test them on your machine, preview every change, then deploy to one tenant or many.
+The Autessa CDK for TypeScript and JavaScript: infrastructure as code for Autessa. Part of the official [Autessa TypeScript SDK](https://github.com/Autessa-Inc/autessa-js). `init`, `test` and `dev` run with no account; `diff` and `deploy` need a deploy key. The same CDK is available for Python and Java (see below).
 
-> Early release (0.x): APIs may change before 1.0.
+Stop clicking the same tenant together by hand in every environment. The Autessa CDK is for teams who want their Autessa tables, AutessaScript tools, agents, React apps, phone numbers and permissions in a repo: define them in TypeScript (or YAML), test them on your machine, preview every change, then deploy to one tenant or many.
 
 ## Before you start
 
 - Node 18 or later.
-- A deploy key for the tenant. A company admin creates it in Autessa under Settings → Deploy keys: "Preview changes" lets it run `diff`, and "Deploy" lets it run `deploy`. See [Keys](../../README.md#keys).
+- A deploy key for the tenant. A company admin creates it in Autessa under Settings → Deploy keys: "Preview changes" lets it run `diff`, and "Deploy" lets it run `deploy`. See [Keys](https://github.com/Autessa-Inc/autessa-js/blob/main/README.md#keys).
 
 ## Quickstart
 
@@ -53,7 +53,7 @@ export default project;
 `tools/lookup-order.as`:
 
 ```js
-response.setResponse({ orderId: variables.orderId, status: 'shipped' });
+response.setResponse({ orderId: variables.get('orderId'), status: 'shipped' });
 ```
 
 `autessa.stages.yaml`:
@@ -106,7 +106,7 @@ A deploy that widens access, like this grant, stops after the preview until you 
 | `pull --stage X` | Exports a tenant into project files |
 | `adopt-app <app> --stage X` | Brings an app built in the web app under a repo |
 
-`npx autessa-cdk --help` lists every flag and exit code. Agents in code, local testing, keeping tools small (`shakeScript`), constructs, stages, fanout, app grants and the rest are in the [CDK reference](../../docs/cdk-reference.md).
+`npx autessa-cdk --help` lists every flag and exit code. Agents in code, local testing, keeping tools small (`shakeScript`), constructs, stages, fanout, app grants and the rest are in the [CDK reference](https://github.com/Autessa-Inc/autessa-js/blob/main/docs/cdk-reference.md).
 
 ## Use it from code
 
@@ -116,6 +116,17 @@ import { diff, renderDiffMarkdown } from '@autessa/cdk';
 const [preview] = await diff({ projectDir: '.', stage: 'dev' });
 console.log(renderDiffMarkdown(preview.target.label, preview.target.tenant, preview.preview));
 ```
+
+## The Autessa CDK in every language
+
+| Language | Install | Preview, then deploy |
+|---|---|---|
+| Python | `pip install autessa-cdk` | `autessa-cdk diff --stage dev`, then `autessa-cdk deploy --stage dev` |
+| TypeScript | `npm install @autessa/cdk` | `npx autessa-cdk diff --stage dev`, then `npx autessa-cdk deploy --stage dev` |
+| Java (Maven) | `com.autessa:autessa-cdk` and the plugin `com.autessa:autessa-cdk-maven-plugin` | `mvn autessa-cdk:diff -Dautessa.stage=dev`, then `mvn autessa-cdk:deploy -Dautessa.stage=dev` |
+| Java (Gradle) | `id("com.autessa.cdk") version "0.1.0"` and `com.autessa:autessa-cdk` | `gradle autessaDiff -Pautessa.stage=dev`, then `gradle autessaDeploy -Pautessa.stage=dev` |
+
+Docs per language: [Python](https://github.com/Autessa-Inc/autessa-python/tree/main/packages/autessa-cdk), [TypeScript](https://github.com/Autessa-Inc/autessa-js/tree/main/packages/cdk), [Java](https://github.com/Autessa-Inc/autessa-java/tree/main/autessa-cdk). A complete project to start from: [autessa-cdk-sample](https://github.com/Autessa-Inc/autessa-cdk-sample). In CI: [autessa-deploy-action](https://github.com/Autessa-Inc/autessa-deploy-action) for TypeScript and Java projects; for Python, run the two commands above in your workflow.
 
 ## License
 

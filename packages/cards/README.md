@@ -1,8 +1,8 @@
 # @autessa/cards
 
-Let your AI agent pay for things without ever holding a card number. For developers whose agents buy supplies, start subscriptions or pay vendor bills: the agent asks to pay, Autessa checks the request against the card's limits, your payment rules and (optionally) an AI review, and a person approves it from a push notification when your rules say so. An approved purchase gets a single-use card locked to the merchant and amount; a subscription gets a reusable card locked to the merchant; a bill payment is sent as a bank transfer. Everything is paid from your company's prepaid balance.
+Part of the official [Autessa TypeScript SDK](https://github.com/Autessa-Inc/autessa-js) for the Autessa enterprise AI agent platform. Needs an Autessa API key: [get a free developer key](https://builder.autessa.com/get-api-key), or see [which key each package needs](https://github.com/Autessa-Inc/autessa-js#keys).
 
-> Early release (0.x): APIs may change before 1.0.
+Let your AI agent pay for things without ever holding a card number. For developers whose agents buy supplies, start subscriptions or pay vendor bills: the agent asks to pay, Autessa checks the request against the card's limits, your payment rules and (optionally) an AI review, and a person approves it from a push notification when your rules say so. An approved purchase gets a single-use card locked to the merchant and amount; a subscription gets a reusable card locked to the merchant; a bill payment is sent as a bank transfer. Everything is paid from your company's prepaid balance.
 
 ## Quickstart
 
@@ -12,7 +12,7 @@ Let your AI agent pay for things without ever holding a card number. For develop
 npm install @autessa/cards
 ```
 
-**2. Set your key.** A company admin creates an API key in Settings > API keys with "Pay with Agent Cards" turned on, then binds a card to that key in Agent Cards ([which key for which package](../../README.md#keys)).
+**2. Set your key.** A company admin creates an API key in Settings > API keys with "Pay with Agent Cards" turned on, then binds a card to that key in Agent Cards ([which key for which package](https://github.com/Autessa-Inc/autessa-js/blob/main/README.md#keys)).
 
 ```bash
 export AUTESSA_API_KEY="<keyId>:<secret>"

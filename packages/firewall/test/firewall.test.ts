@@ -210,7 +210,7 @@ describe('Firewall', () => {
     expect(mock.calls[1]!.body).toEqual({ sessionId: 's', phase: 'VOICE', audioB64: 'aGk=', audioFormat: 'wav' });
   });
 
-  it('checkToolDefinitions sends the TOOL_DEFINITIONS phase with tools and profile (preview)', async () => {
+  it('checkToolDefinitions sends the TOOL_DEFINITIONS phase with tools and profile', async () => {
     const mock = mockFetch([
       {
         json: {

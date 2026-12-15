@@ -2,9 +2,11 @@
 
 > Autessa for TypeScript and JavaScript: one small package per feature, the all-in-one @autessa/sdk, and the Autessa CDK (@autessa/cdk, CLI autessa-cdk).
 
-Status: early release (0.x). On npm under @autessa.
+Install: `npm install @autessa/sdk` (every feature), one feature such as `npm install @autessa/firewall`, or `npm install @autessa/cdk` (the Autessa CDK, infrastructure as code; CLI `npx autessa-cdk`). All on npm.
 
 - Install and quickstart: README.md
+- Website: https://autessa.com
+- Site: https://autessa-inc.github.io/autessa-js/
 - Docs: https://docs.autessa.com
 - Docs for LLMs: https://docs.autessa.com/llms.txt
 - Get an API key: https://builder.autessa.com/get-api-key
@@ -34,3 +36,13 @@ Status: early release (0.x). On npm under @autessa.
 - Agent Cards (@autessa/cards): give a model only modelSummary(request) or the adapters' card tools; cardDetails() is for checkout code only and never goes to a model or a log.
 - Bank accounts (@autessa/bank, scripts' bank.* and payments.*): a bank connection is a normal connector. People connect banks only on the Connectors tab; no SDK, CLI or script can link a bank or read its token. A caller uses the connections shared with its person, its app (connector.shareWithApp) or the company, the same rule as connector.getAuth; anything else answers CONNECTOR_NOT_FOUND. Scripts find connections with connector.listConnectors() and apps with Bank.list(). Full account numbers (bank.authNumbers) and moving money (payments.*) are script calls, never API calls.
 - A new account has no firewall policy, so the firewall reports (FLAG) and stops nothing until a policy is set to Enforce. Act on a verdict with stops(verdict), which is false in monitor mode.
+
+## Related
+- All Autessa open source: https://autessa-inc.github.io/ (llms.txt: https://autessa-inc.github.io/llms.txt)
+- Python SDK: https://github.com/Autessa-Inc/autessa-python (pip install autessa-sdk)
+- Java SDK: https://github.com/Autessa-Inc/autessa-java (com.autessa:autessa-sdk)
+- TypeScript SDK: https://github.com/Autessa-Inc/autessa-js (npm install @autessa/sdk)
+- Autessa CDK (infrastructure as code): pip install autessa-cdk; npm install @autessa/cdk; com.autessa:autessa-cdk with the Maven plugin or Gradle plugin com.autessa.cdk
+- Integrations: langchain-autessa, pipecat-autessa, livekit-plugins-autessa, autessa-litellm-guardrail, autessa-ai-sdk, autessa-mcp
+- GitHub Actions: autessa-deploy-action, autessa-eval-action
+- Examples: https://github.com/Autessa-Inc/autessa-examples

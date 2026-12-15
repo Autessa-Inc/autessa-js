@@ -1,8 +1,8 @@
 # @autessa/bank
 
-Bank accounts and Payments for Autessa apps. Read the bank accounts, balances and transactions of the bank connections you may use, and the transfers on them.
+Part of the official [Autessa TypeScript SDK](https://github.com/Autessa-Inc/autessa-js) for the Autessa enterprise AI agent platform. Needs an Autessa API key: [get a free developer key](https://builder.autessa.com/get-api-key), or see [which key each package needs](https://github.com/Autessa-Inc/autessa-js#keys).
 
-> Early release (0.x): APIs may change before 1.0.
+Bank accounts and Payments for Autessa apps. Read the bank accounts, balances and transactions of the bank connections you may use, and the transfers on them.
 
 ## How access works
 
@@ -22,9 +22,15 @@ import { Bank, Payments } from '@autessa/bank';
 const bank = new Bank({ apiKey: appCredentialJwt });
 const [connection] = await bank.list();              // the connections you may use
 const accounts = await bank.accounts(connection.connectorId);
-let page = await bank.transactionsSync(connection.connectorId, { count: 200 });
-while (page.hasMore) page = await bank.transactionsSync(connection.connectorId, { cursor: page.nextCursor });
-// Save page.nextCursor: the cursor is yours, and Autessa doesn't keep it for you.
+const added = [], modified = [], removed = [];
+let cursor: string | undefined;
+let page;
+do {
+  page = await bank.transactionsSync(connection.connectorId, { cursor, count: 200 });
+  added.push(...page.added); modified.push(...page.modified); removed.push(...page.removed);
+  cursor = page.nextCursor;
+} while (page.hasMore);
+// Save the last page.nextCursor: the cursor is yours, and Autessa doesn't keep it for you.
 
 const payments = new Payments({ apiKey: appCredentialJwt });
 const recent = await payments.transfers.list({ limit: 20 });   // transfers on the connections you may use
@@ -60,7 +66,7 @@ try {
 
 ## Test locally
 
-`autessa-cdk test` and `autessa-cdk dev` fake the bank. A test file's `bank` lists the connections, their accounts and transactions, and who each is shared with, so tools that use `bank.*` and `payments.*` and apps that use this package run with no Plaid and no bank. See [Test locally](../../docs/cdk-reference.md#test-locally).
+`autessa-cdk test` and `autessa-cdk dev` fake the bank. A test file's `bank` lists the connections, their accounts and transactions, and who each is shared with, so tools that use `bank.*` and `payments.*` and apps that use this package run with no Plaid and no bank. See [Test locally](https://github.com/Autessa-Inc/autessa-js/blob/main/docs/cdk-reference.md#test-locally).
 
 ## License
 

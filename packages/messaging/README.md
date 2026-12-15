@@ -1,8 +1,8 @@
 # @autessa/messaging
 
-Send SMS and email from your code or your agent without wiring up a messaging provider. For teams on Autessa: messages go out through the numbers and senders your company already set up.
+Part of the official [Autessa TypeScript SDK](https://github.com/Autessa-Inc/autessa-js) for the Autessa enterprise AI agent platform. Needs an Autessa API key: [get a free developer key](https://builder.autessa.com/get-api-key), or see [which key each package needs](https://github.com/Autessa-Inc/autessa-js#keys).
 
-> Early release (0.x): APIs may change before 1.0.
+Send SMS and email from your code or your agent without wiring up a messaging provider. For teams on Autessa: messages go out through the numbers and senders your company already set up.
 
 ## Quickstart
 
@@ -12,7 +12,7 @@ Send SMS and email from your code or your agent without wiring up a messaging pr
 npm install @autessa/messaging
 ```
 
-**2. Set your key.** A developer key from [Get a free API key](https://builder.autessa.com/get-api-key) works ([which key for which package](../../README.md#keys)).
+**2. Set your key.** A developer key from [Get a free API key](https://builder.autessa.com/get-api-key) works ([which key for which package](https://github.com/Autessa-Inc/autessa-js/blob/main/README.md#keys)).
 
 ```bash
 export AUTESSA_API_KEY="<keyId>:<secret>"

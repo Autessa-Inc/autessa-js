@@ -1,13 +1,13 @@
 # @autessa/phone
 
+Part of the official [Autessa TypeScript SDK](https://github.com/Autessa-Inc/autessa-js) for the Autessa enterprise AI agent platform. Needs an Autessa API key: [get a free developer key](https://builder.autessa.com/get-api-key), or see [which key each package needs](https://github.com/Autessa-Inc/autessa-js#keys).
+
 Put your agent on a phone line without running telephony yourself. For teams building voice agents. Autessa handles the call itself:
 - the phone line and speech,
 - the firewall's voice checks,
 - redaction after the call.
 
 The brain is an Autessa agent, or your own agent over a websocket.
-
-> Early release (0.x): APIs may change before 1.0.
 
 ## Quickstart
 
@@ -17,7 +17,7 @@ The brain is an Autessa agent, or your own agent over a websocket.
 npm install @autessa/phone
 ```
 
-**2. Set your key.** A developer key from [Get a free API key](https://builder.autessa.com/get-api-key) works when a company admin made it (you are one in the company you get when you sign up). Otherwise use an API key from Settings → API keys with the Phone numbers permission ([which key for which package](../../README.md#keys)).
+**2. Set your key.** A developer key from [Get a free API key](https://builder.autessa.com/get-api-key) works when a company admin made it (you are one in the company you get when you sign up). Otherwise use an API key from Settings → API keys with the Phone numbers permission ([which key for which package](https://github.com/Autessa-Inc/autessa-js/blob/main/README.md#keys)).
 
 ```bash
 export AUTESSA_API_KEY="<keyId>:<secret>"

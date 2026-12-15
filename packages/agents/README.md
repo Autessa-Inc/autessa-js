@@ -1,5 +1,7 @@
 # @autessa/agents
 
+Part of the official [Autessa TypeScript SDK](https://github.com/Autessa-Inc/autessa-js) for the Autessa enterprise AI agent platform. Needs an Autessa API key: [get a free developer key](https://builder.autessa.com/get-api-key), or see [which key each package needs](https://github.com/Autessa-Inc/autessa-js#keys).
+
 Use the agents you built on Autessa from your own app or backend. For developers putting an Autessa agent behind their own UI: start a conversation, send turns, read the reply, upload files.
 
 ```ts
@@ -11,15 +13,13 @@ console.log(reply);
 console.log((await agents.send(conversationId, 'Can I change the address?')).reply);
 ```
 
-> Early release (0.x): APIs may change before 1.0.
-
 ## Install
 
 ```bash
 npm install @autessa/agents
 ```
 
-A developer key from [Get a free API key](https://builder.autessa.com/get-api-key) works. It acts as you, so it reaches only the agents you can open ([which key for which package](../../README.md#keys)). Set it:
+A developer key from [Get a free API key](https://builder.autessa.com/get-api-key) works. It acts as you, so it reaches only the agents you can open ([which key for which package](https://github.com/Autessa-Inc/autessa-js/blob/main/README.md#keys)). Set it:
 
 ```bash
 export AUTESSA_API_KEY="<keyId>:<secret>"

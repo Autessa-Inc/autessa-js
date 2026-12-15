@@ -1,5 +1,7 @@
 # @autessa/synth
 
+Part of the official [Autessa TypeScript SDK](https://github.com/Autessa-Inc/autessa-js) for the Autessa enterprise AI agent platform. Needs an Autessa API key: [get a free developer key](https://builder.autessa.com/get-api-key), or see [which key each package needs](https://github.com/Autessa-Inc/autessa-js#keys).
+
 Test and demo without real customer data. For developers who need realistic rows for tests, demos and evaluations: synthetic data from a description.
 
 ```ts
@@ -13,15 +15,13 @@ console.log(rows[0]);
 
 With only a description, `generate` proposes the columns itself: `await synth.generate({ description: 'support tickets for a bike shop', rowCount: 20 })`.
 
-> Early release (0.x): APIs may change before 1.0.
-
 ## Install
 
 ```bash
 npm install @autessa/synth
 ```
 
-A developer key from [Get a free API key](https://builder.autessa.com/get-api-key) works ([which key for which package](../../README.md#keys)). Set it:
+A developer key from [Get a free API key](https://builder.autessa.com/get-api-key) works ([which key for which package](https://github.com/Autessa-Inc/autessa-js/blob/main/README.md#keys)). Set it:
 
 ```bash
 export AUTESSA_API_KEY="<keyId>:<secret>"

@@ -1,8 +1,8 @@
 # @autessa/core
 
-Call any Autessa endpoint, or check Autessa webhooks, with keys, retries and errors handled. For developers who need an endpoint no feature package wraps yet. It is the shared client behind every Autessa package: keys, retries, typed errors, one pagination iterator, webhook checks, and typed API models.
+Part of the official [Autessa TypeScript SDK](https://github.com/Autessa-Inc/autessa-js) for the Autessa enterprise AI agent platform. Needs an Autessa API key: [get a free developer key](https://builder.autessa.com/get-api-key), or see [which key each package needs](https://github.com/Autessa-Inc/autessa-js#keys).
 
-> Early release (0.x): APIs may change before 1.0.
+Call any Autessa endpoint, or check Autessa webhooks, with keys, retries and errors handled. For developers who need an endpoint no feature package wraps yet. It is the shared client behind every Autessa package: keys, retries, typed errors, one pagination iterator, webhook checks, and typed API models.
 
 You rarely install this directly, because every feature package brings it. Use it to call an endpoint that has no wrapper yet, or to check webhooks.
 
@@ -14,7 +14,7 @@ You rarely install this directly, because every feature package brings it. Use i
 npm install @autessa/core
 ```
 
-**2. Set your key.** Each feature takes a different key; see [which key for which package](../../README.md#keys).
+**2. Set your key.** Each feature takes a different key; see [which key for which package](https://github.com/Autessa-Inc/autessa-js/blob/main/README.md#keys).
 
 ```bash
 export AUTESSA_API_KEY="<keyId>:<secret>"
