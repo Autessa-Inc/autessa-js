@@ -1026,7 +1026,7 @@ describe('CLI', () => {
   it('help, version, usage errors', async () => {
     const a = io('.');
     expect(await runCli(['--version'], a.io)).toBe(0);
-    expect(a.out[0]).toBe('0.2.0');
+    expect(a.out[0]).toBe('0.2.1');
     expect(await runCli([], a.io)).toBe(2);
     expect(await runCli(['help'], a.io)).toBe(0);
     expect(await runCli(['nope'], a.io)).toBe(2);

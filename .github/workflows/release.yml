@@ -71,6 +71,6 @@ jobs:
               echo "$name@$version is already on npm; skipped."
               continue
             fi
-            npm publish "$tgz" --access public
+            npm publish "./$tgz" --access public   # "./": without it npm reads npm-dist/x.tgz as a GitHub repo
             echo "Published $name@$version" | tee -a "$GITHUB_STEP_SUMMARY"
           done

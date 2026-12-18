@@ -1,6 +1,6 @@
 {
   "name": "@autessa/sdk",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "description": "Every Autessa feature in one install: firewall, SecurePass redaction, RAG, messaging, phone, evals, approvals, Agent Cards, bank accounts, agents and synthetic data.",
   "license": "Apache-2.0",
   "author": "Autessa, Inc.",
@@ -27,17 +27,17 @@
     "typecheck": "tsc -p tsconfig.json"
   },
   "dependencies": {
-    "@autessa/agents": "^0.2.0",
-    "@autessa/approvals": "^0.2.0",
-    "@autessa/cards": "^0.2.0",
-    "@autessa/bank": "^0.2.0",
-    "@autessa/core": "^0.2.0",
-    "@autessa/evals": "^0.2.0",
-    "@autessa/firewall": "^0.2.0",
-    "@autessa/messaging": "^0.2.0",
-    "@autessa/phone": "^0.2.0",
-    "@autessa/rag": "^0.2.0",
-    "@autessa/redact": "^0.2.0",
-    "@autessa/synth": "^0.2.0"
+    "@autessa/agents": "^0.2.1",
+    "@autessa/approvals": "^0.2.1",
+    "@autessa/cards": "^0.2.1",
+    "@autessa/bank": "^0.2.1",
+    "@autessa/core": "^0.2.1",
+    "@autessa/evals": "^0.2.1",
+    "@autessa/firewall": "^0.2.1",
+    "@autessa/messaging": "^0.2.1",
+    "@autessa/phone": "^0.2.1",
+    "@autessa/rag": "^0.2.1",
+    "@autessa/redact": "^0.2.1",
+    "@autessa/synth": "^0.2.1"
   }
 }
