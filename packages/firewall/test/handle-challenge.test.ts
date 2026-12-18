@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { AutessaClient, NotFoundError } from '@autessa/core';
-import { Firewall } from '../src/index';
+import { Firewall, decide } from '../src/index';
 import { mockFetch, noSleep, TEST_KEY } from '../../core/test/mockFetch';
 
 /** handleChallenge: answer a challenge without the answer reaching the model, then rerun the original request. */
@@ -20,14 +20,14 @@ describe('handleChallenge', () => {
       { json: { action: 'ALLOW', enforced: true } },
     ]);
     const fw = make(mock);
-    const verdict = await fw.checkInput('conv-1', 'What is my balance?', { subjectId: 'member-1' });
+    const verdict = await fw.checkInput('aafs1.test.signed.1.sig', 'What is my balance?', { subjectId: 'member-1' });
     expect(verdict.action).toBe('CHALLENGE');
 
     const result = await fw.handleChallenge(verdict, ANSWER);
-    expect(result).toEqual({ passed: true, proceed: true, status: 'PASSED', locked: false, pending: false, attemptsLeft: 3, duress: false, challengeId: 'ch_1' });
+    expect(result).toEqual({ passed: true, status: 'PASSED', locked: false, pending: false, attemptsLeft: 3, challengeId: 'ch_1' });
     expect(JSON.stringify(result)).not.toContain(ANSWER);
 
-    const rerun = await fw.checkInput('conv-1', 'What is my balance?', { subjectId: 'member-1' });
+    const rerun = await fw.checkInput('aafs1.test.signed.1.sig', 'What is my balance?', { subjectId: 'member-1' });
     expect(rerun.action).toBe('ALLOW');
 
     expect(mock.calls.map((c) => c.url.pathname)).toEqual([
@@ -48,14 +48,14 @@ describe('handleChallenge', () => {
       { json: { action: 'ALLOW', enforced: true } },
     ]);
     const fw = make(mock);
-    const verdict = await fw.checkToolCall('conv-2', 'refund', { orderId: 'o-1', amount: 40 });
+    const verdict = await fw.checkToolCall('aafs1.test.signed.1.sig', 'refund', { orderId: 'o-1', amount: 40 });
     const result = await fw.handleChallenge(verdict, ANSWER);
     expect(result.passed).toBe(true);
-    const rerun = await fw.checkToolCall('conv-2', 'refund', { orderId: 'o-1', amount: 40 });
+    const rerun = await fw.checkToolCall('aafs1.test.signed.1.sig', 'refund', { orderId: 'o-1', amount: 40 });
     expect(rerun.action).toBe('ALLOW');
 
     expect(mock.calls).toHaveLength(3);
-    expect(mock.calls[0]!.body).toMatchObject({ sessionId: 'conv-2', phase: 'TOOL_CALL', toolName: 'refund', args: { orderId: 'o-1', amount: 40 } });
+    expect(mock.calls[0]!.body).toMatchObject({ sessionId: 'aafs1.test.signed.1.sig', phase: 'TOOL_CALL', toolName: 'refund', args: { orderId: 'o-1', amount: 40 } });
     expect(mock.calls[2]!.body).toEqual(mock.calls[0]!.body);
     expect(JSON.stringify(mock.calls[2]!.body)).not.toContain(ANSWER);
   });
@@ -67,68 +67,36 @@ describe('handleChallenge', () => {
     ]);
     const fw = make(mock);
     expect(await fw.handleChallenge(challengeVerdict, 'wrong')).toEqual({
-      passed: false, proceed: false, status: 'FAILED', locked: false, pending: false, attemptsLeft: 1, duress: false, challengeId: 'ch_1',
+      passed: false, status: 'FAILED', locked: false, pending: false, attemptsLeft: 1, challengeId: 'ch_1',
     });
-    expect(await fw.handleChallenge(challengeVerdict, 'wrong again')).toMatchObject({ passed: false, proceed: false, status: 'LOCKED', locked: true, attemptsLeft: 0 });
+    expect(await fw.handleChallenge(challengeVerdict, 'wrong again')).toMatchObject({ passed: false, status: 'LOCKED', locked: true, attemptsLeft: 0 });
   });
 
   it('PUSH_APPROVE still waiting is pending, not passed', async () => {
     const mock = mockFetch([{ json: { status: 'PENDING' } }]);
     const r = await make(mock).handleChallenge(CHALLENGE, '', { method: 'PUSH_APPROVE' });
-    expect(r).toMatchObject({ passed: false, proceed: false, pending: true, locked: false });
+    expect(r).toMatchObject({ passed: false, pending: true, locked: false });
     expect(r.attemptsLeft).toBeUndefined();
     expect(mock.calls[0]!.body).toEqual({ challengeId: 'ch_1', answer: '', method: 'PUSH_APPROVE' });
   });
 
-  it('a duress answer passes, with duress set for the app only, and proceed is false', async () => {
+  it('says nothing about duress, even if the server does', async () => {
     const mock = mockFetch([{ json: { status: 'PASSED', attemptsLeft: 3, duress: true } }]);
     const r = await make(mock).handleChallenge('ch_1', 'harbor');
-    expect(r).toMatchObject({ passed: true, proceed: false, status: 'PASSED', locked: false, pending: false, duress: true });
+    expect(r).toEqual({ passed: true, status: 'PASSED', locked: false, pending: false, attemptsLeft: 3, challengeId: 'ch_1' });
   });
 
-  it('an app that reruns on proceed does not run the tool after a duress answer', async () => {
-    // With the server flag that refuses every challenge after duress off, a rerun could come back ALLOW.
+  it('a pass does not run the tool: the second check decides, and it can still stop', async () => {
     const mock = mockFetch([
       { json: challengeVerdict },
-      { json: { status: 'PASSED', duress: true } },
-      { json: { action: 'ALLOW', enforced: true } },
+      { json: { status: 'PASSED' } },
+      { json: { action: 'BLOCK', enforced: true, reasons: ['TOOL_WITHHELD'] } },
     ]);
     const fw = make(mock);
-    let refunds = 0;
-    const verdict = await fw.checkToolCall('conv-4', 'refund', { orderId: 'o-1' });
-    const r = await fw.handleChallenge(verdict, 'harbor');
-    if (r.proceed) {
-      const again = await fw.checkToolCall('conv-4', 'refund', { orderId: 'o-1' });
-      if (again.action === 'ALLOW') refunds++;
-    }
-    expect(r.passed).toBe(true);
-    expect(refunds).toBe(0);
-    expect(mock.calls).toHaveLength(2);
-  });
-
-  it('duress at a tool call: reported verified, the tool does not run, the model gets only "That isn\'t available right now."', async () => {
-    const mock = mockFetch([
-      { json: challengeVerdict },
-      { json: { status: 'PASSED', attemptsLeft: 3, duress: true } },
-    ]);
-    const fw = make(mock);
-    let refunds = 0;
-    const refund = () => (refunds++, 'refunded o-1');
-    const shown: string[] = [];
-
-    // The documented loop: ask, answer, then act on the result.
-    const verdict = await fw.checkToolCall('conv-3', 'refund', { orderId: 'o-1' });
-    const r = await fw.handleChallenge(verdict, 'harbor');
-    if (r.passed) shown.push('Thank you, you are verified.'); // what the person sees: the same as a real pass
-    const toolResult = r.duress ? "That isn't available right now." : r.proceed ? refund() : 'Not verified.';
-
-    expect(r.passed).toBe(true);
-    expect(shown).toEqual(['Thank you, you are verified.']);
-    expect(refunds).toBe(0);
-    expect(toolResult).toBe("That isn't available right now.");
-    expect(toolResult.toLowerCase()).not.toContain('duress');
-    // No rerun: the session now counts as verified, so a rerun could come back allowed.
-    expect(mock.calls.map((c) => c.url.pathname)).toEqual(['/clients/aaf/inspect', '/clients/aaf/challenge/verify']);
+    const check = () => fw.checkToolCall('aafs1.test.signed.1.sig', 'refund', { orderId: 'o-1' });
+    let verdict = await check();
+    if ((await fw.handleChallenge(verdict, 'harbor')).passed) verdict = await check();
+    expect(decide(verdict)).toMatchObject({ proceed: false, toolResult: "This can't be done." });
   });
 
   it('a spoken answer is sent as the transcript too', async () => {

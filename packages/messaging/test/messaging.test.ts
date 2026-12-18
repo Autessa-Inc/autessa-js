@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { AutessaClient, PermissionError, ToolError } from '@autessa/core';
+import { AutessaClient, PermissionError, VERSION, ToolError } from '@autessa/core';
 import { Messaging } from '../src/index';
 import { mockFetch, noSleep, TEST_KEY } from '../../core/test/mockFetch';
 
@@ -13,7 +13,7 @@ describe('Messaging', () => {
     expect(out).toEqual({ messageId: 'sms_1', status: 'queued' });
     expect(mock.calls[0]!.url.pathname).toBe('/clients/agent-tools/send_sms/invoke');
     expect(mock.calls[0]!.body).toEqual({ input: { to: '+15555550123', body: 'Your order shipped.' }, sessionId: 'conv-1' });
-    expect(mock.calls[0]!.headers['user-agent']).toBe('autessa-js/0.1.0 (messaging)');
+    expect(mock.calls[0]!.headers['user-agent']).toBe(`autessa-js/${VERSION} (messaging)`);
   });
 
   it('sendEmail invokes the send_email agent tool', async () => {

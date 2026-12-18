@@ -31,7 +31,7 @@ describe('@autessa/sdk', () => {
   it('features share one client', async () => {
     const mock = mockFetch([{ json: { action: 'FLAG', enforced: true } }]);
     const client = new sdk.AutessaClient({ apiKey: TEST_KEY, fetch: mock.fetch, sleep: noSleep });
-    const verdict = await new sdk.Firewall(client).checkInput('s1', 'hello');
+    const verdict = await new sdk.Firewall(client).checkInput('aafs1.test.signed.1.sig', 'hello');
     expect(sdk.stops(verdict)).toBe(false);
     expect(new sdk.Redact(client).client.hasApiKey).toBe(true);
   });

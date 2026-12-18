@@ -15,6 +15,8 @@ export const COVERAGE: Record<string, string> = {
   'POST /clients/aaf/inspect': 'firewall.inspect / check*',
   'POST /clients/aaf/simulations': 'evals.simulate',
   'GET /clients/aaf/simulations/{simulationId}': 'evals.getSimulation / waitForSimulation',
+  'POST /clients/aaf/session/start': 'firewall.sessions (used by every check)',
+  'POST /agent-firewall/sessions/clear': 'client.request',
   'GET /clients/aaf/tool-pins': 'firewall.listToolPins',
   'POST /clients/aaf/totp/confirm': 'firewall.totp.confirm',
   'POST /clients/aaf/totp/enroll': 'firewall.totp.enroll',

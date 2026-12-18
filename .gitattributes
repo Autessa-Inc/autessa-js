@@ -1,0 +1,3 @@
+# The shared firewall cases are internal: never part of an archive or a public copy.
+packages/firewall/test/scenarios export-ignore
+packages/firewall/test/scenarios.test.ts export-ignore

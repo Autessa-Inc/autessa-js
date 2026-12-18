@@ -45,9 +45,15 @@ export {
   type ListAgentToolsOptions,
   type InvokeAgentToolOptions,
 } from './agentTools';
-export { env, randomUUID, sha256Hex, bytesToBase64, sleep } from './runtime';
+export { env, randomUUID, sha256Hex, bytesToBase64, sleep, webCrypto } from './runtime';
 export { VERSION } from './version';
 export { OPERATIONS, SPEC_VERSION, type OperationInfo } from './generated/operations';
+export {
+  FIREWALL_ACTION_TABLE,
+  FIREWALL_ACTION_TEXTS,
+  type FirewallActionTableCell,
+  type FirewallActionTableInstruction,
+} from './generated/firewallActions';
 export type * from './generated/models';
 export type { paths, components, operations } from './generated/openapi';
 export type {

@@ -17,6 +17,14 @@ const TRANSFER = {
 };
 
 describe('Bank (connectors.bank.*)', () => {
+  it('asks for a live balance only when told to', async () => {
+    const mock = mockFetch([{ json: { data: [] } }, { json: { data: [] } }]);
+    const bank = new Bank(client(mock));
+    await bank.balances('cn_1');
+    await bank.balances('cn_1', { live: true });
+    expect(mock.calls.map((c) => c.body)).toEqual([{ connectorId: 'cn_1' }, { connectorId: 'cn_1', live: true }]);
+  });
+
   it('posts each read to its /autessa_poweruser/connectors/bank route and unwraps {data}', async () => {
     const mock = mockFetch([
       { json: { data: [CONNECTION] } },

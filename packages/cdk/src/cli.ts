@@ -7,7 +7,8 @@ import { startDev } from './harness/dev';
 import { initProject, InitError } from './init';
 import { adoptApp, AdoptAppError } from './adopt';
 import { beforeDeploy, runTests } from './harness/tests';
-import { deploy, deployments, diff, pull, rollback, build, ChecksFailedError, AdoptNotAllowedError, DestructiveNotAllowedError, PurchaseNotAllowedError, WidensAccessError, type EngineOptions } from './engine';
+import { deploy, deployments, diff, publish, pull, rollback, build, ChecksFailedError, AdoptNotAllowedError, DestructiveNotAllowedError, PurchaseNotAllowedError, WidensAccessError, type EngineOptions } from './engine';
+import type { ListingRelease } from './config';
 
 const HELP = `autessa-cdk ${VERSION}: the Autessa CDK
 
@@ -20,6 +21,9 @@ Commands
   rollback    --stage <name>    Roll back to the previous deployment (or --to <id>)
   deployments --stage <name>    List recent deployments
   pull        --stage <name>    Export a tenant into project files (autessa.yaml)
+  publish     --stage <name>    Publish what the stage has deployed to the Marketplace, as the listing in
+                                autessa.listing.yaml (created the first time, then a new version each time).
+                                Needs the stage's deploy key with the MARKETPLACE_PUBLISH scope
   test                          Run tests/*.test.yaml against a fake Autessa: no account, no network
   test --before-deploy          Build, then check offline for what a deploy would refuse
   dev                           Serve the project's apps locally against a fake Autessa, with sample data
@@ -40,6 +44,12 @@ Options
   -C, --project <dir>   Project folder (default: current folder)
   --prune               deploy: also delete resources removed from the project
   --to <deploymentId>   rollback: target deployment
+  --listing-version <v> publish: the version, e.g. 1.2.0 (default 1.0.0, then the next patch); one the
+                        listing already has changes nothing
+  --changelog <text>    publish: what changed in this version
+  --release <how>       publish: draft (default, private to your company's listing editors), company
+                        (shown to your company) or review (submitted; public listings wait for Autessa's review)
+  --notes <text>        publish --release review: notes for the reviewers
   --resources <ids>     pull: comma list of logicalIds or kinds (tables, tools, ...); what they depend on comes too
   --include <list>      pull: source,apps (default both)
   --force               pull: overwrite existing files
@@ -361,6 +371,23 @@ export async function runCli(argv: string[], io: CliIo): Promise<number> {
         if (json) io.out(JSON.stringify(results.map((r) => ({ stage: r.target.label, deployment: r.deployment })), null, 2));
         else for (const r of results) io.out(`${r.target.label}: rollback ${r.deployment.deploymentId} ${r.deployment.status}`);
         return results.every((r) => r.deployment.status === 'SUCCEEDED' || r.deployment.status === 'ROLLED_BACK') ? 0 : 1;
+      }
+      case 'publish': {
+        const release = str('release');
+        const { target, result } = await publish({
+          ...opts,
+          ...(str('listing-version') ? { version: str('listing-version')! } : {}),
+          ...(str('changelog') ? { changelog: str('changelog')! } : {}),
+          ...(release ? { release: release as ListingRelease } : {}),
+          ...(str('notes') ? { notes: str('notes')! } : {}),
+        });
+        if (json) io.out(JSON.stringify({ stage: target.label, ...result }, null, 2));
+        else {
+          const what = result.unchanged ? 'already has' : result.created ? 'created with' : 'published';
+          io.out(`${target.label} -> ${result.slug} ${what} version ${result.version}${result.reviewStatus ? ` (${result.reviewStatus})` : ''}`);
+          for (const w of result.warnings ?? []) io.err(`warning: ${w}`);
+        }
+        return 0;
       }
       case 'deployments': {
         const results = await deployments(opts);

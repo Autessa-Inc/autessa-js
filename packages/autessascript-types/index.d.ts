@@ -38522,6 +38522,12 @@ declare namespace AutessaScript {
     merchantName: string | null;
     pending: boolean;
     category: string | null;
+    /** The bank's raw description of the transaction. */
+    originalDescription: string | null;
+    /** Owner of the account the transaction is on, if the bank reports one. */
+    accountOwner: string | null;
+    /** Name of the first counterparty (merchant, payer or payee). */
+    counterparty: string | null;
   }
 
   interface BankTransactionsPage {
@@ -38637,7 +38643,7 @@ declare const connector: {
 declare const bank: {
   /** The connection's accounts. JSON text of `BankResult<BankAccount[]>`. */
   accounts(connectorId: string): string;
-  /** Live balances. `optionsJson`: JSON text of `{ accountIds?: string[] }`. JSON text of `BankResult<BankBalance[]>`. */
+  /** Balances as of the bank's last refresh; `live: true` asks the bank now and is billed per call. `optionsJson`: JSON text of `{ accountIds?: string[], live?: boolean }`. JSON text of `BankResult<BankBalance[]>`. */
   balances(connectorId: string, optionsJson?: string): string;
   /**
    * One page of transactions. `optionsJson`: JSON text of `{ cursor?: string, count?: number }`

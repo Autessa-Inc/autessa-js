@@ -3,7 +3,7 @@
  *
  *   npm run generate
  *
- * Writes three files:
+ * Writes four files:
  *   openapi.ts     raw `paths` / `components` types from openapi-typescript
  *   models.ts      one named type alias per schema (FirewallInspectRequest, RedactItem, ...)
  *   operations.ts  every operation (id, method, path), used by the coverage test
@@ -69,6 +69,42 @@ export const SPEC_VERSION = '${spec.info.version}';
 export const OPERATIONS: readonly OperationInfo[] = [
 ${ops.join('\n')}
 ];
+`,
+  );
+  const table = spec['x-autessa-firewall-actions'];
+  const phases = Object.fromEntries(
+    Object.entries(table.phases).map(([phase, { actions }]) => [
+      phase,
+      Object.fromEntries(
+        Object.entries(actions).map(([action, cell]) => [
+          action,
+          cell.instructions ? { instructions: cell.instructions } : { actsAs: cell.actsAs },
+        ]),
+      ),
+    ]),
+  );
+  writeFileSync(
+    join(outDir, 'firewallActions.ts'),
+    `${header}
+/** An instruction as the action table writes it: \`textKey\` names one of the texts. */
+export interface FirewallActionTableInstruction {
+  type: string;
+  kind?: string;
+  textKey?: string;
+  otherwise?: FirewallActionTableInstruction[];
+}
+
+/** One cell of the action table: its instructions, or the action it acts as. */
+export interface FirewallActionTableCell {
+  actsAs?: string;
+  instructions?: FirewallActionTableInstruction[];
+}
+
+/** The fixed texts. \`safeReply\` describes itself: the server sends the real one. */
+export const FIREWALL_ACTION_TEXTS: Readonly<Record<string, string>> = ${JSON.stringify(table.texts, null, 2)};
+
+/** What each action does at each phase. */
+export const FIREWALL_ACTION_TABLE: Readonly<Record<string, Readonly<Record<string, FirewallActionTableCell>>>> = ${JSON.stringify(phases, null, 2)};
 `,
   );
   console.log(`Generated ${names.length} models and ${ops.length} operations into ${outDir}`);

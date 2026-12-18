@@ -7,6 +7,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import {
   Agent,
   App,
+  FIREWALL_POLICY_SETTINGS,
   FirewallPolicy,
   Manager,
   NO_HARNESS_SCOPE,
@@ -122,6 +123,14 @@ describe('Agent shorthand', () => {
       policy: { mode: 'ENFORCE', injectionThreshold: 0.7, rules: [{ id: 'block-injection', conditions: [{ field: 'injection.score', op: 'gte', value: 0.7 }], action: 'BLOCK' }] },
     });
     expect(ok.props.policy.injectionThreshold).toBe(0.7);
+  });
+
+  it('knows every firewall setting in the API spec', () => {
+    const spec = JSON.parse(readFileSync(join(__dirname, '../../../openapi/autessa-openapi.json'), 'utf8'));
+    // Both hold ids that mean nothing in another company, so a deploy leaves them out.
+    const notDeployed = ['eventsTableId', 'tools'];
+    const settings = Object.keys(spec.components.schemas.FirewallPolicy.properties).filter((k) => !notDeployed.includes(k));
+    expect([...FIREWALL_POLICY_SETTINGS].sort()).toEqual(settings.sort());
   });
 
   it('offline checks flag agents the platform would run badly', () => {

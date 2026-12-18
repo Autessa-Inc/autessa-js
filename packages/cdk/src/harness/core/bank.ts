@@ -49,6 +49,11 @@ export interface FakeBankTransaction {
   pending?: boolean;
   category?: string;
   currency?: string;
+  /** The bank's raw description. */
+  originalDescription?: string;
+  accountOwner?: string;
+  /** Name of the first counterparty. */
+  counterparty?: string;
 }
 
 /** Who a connection is shared with, as on the Connectors tab's Share and `connector.shareWithApp`. */
@@ -465,6 +470,9 @@ export class FakeBank {
         merchantName: t.merchantName ?? null,
         pending: t.pending === true,
         category: t.category ?? null,
+        originalDescription: t.originalDescription ?? null,
+        accountOwner: t.accountOwner ?? null,
+        counterparty: t.counterparty ?? null,
       })),
       modified: [],
       removed: [],

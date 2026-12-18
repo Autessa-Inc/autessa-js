@@ -10,6 +10,7 @@ export {
   rollback,
   deployments,
   pull,
+  publish,
   agentsToRepublish,
   WidensAccessError,
   PurchaseNotAllowedError,
@@ -19,12 +20,15 @@ export {
   type EngineOptions,
   type PullOptions,
   type PullResult,
+  type PublishOptions,
+  type PublishResponse,
   type TargetPreview,
   type TargetDeploy,
 } from './engine';
 export {
   loadProject,
   loadStages,
+  loadListing,
   resolveTargets,
   deployKeyFor,
   TENANT_HEADER,
@@ -35,6 +39,8 @@ export {
   type StagesFile,
   type Target,
   type LoadedProject,
+  type ListingFile,
+  type ListingRelease,
 } from './config';
 export { renderDiff, renderDiffMarkdown, summarize, hasChanges, changeWidens, changeAccess, changeCostBearing, changeAdopted, changeDestructive, type DiffSummary, type RenderOptions } from './diff';
 export type { BuildFile, BuildResult, BuildOptions } from './build';

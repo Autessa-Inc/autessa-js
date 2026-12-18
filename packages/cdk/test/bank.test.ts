@@ -36,7 +36,7 @@ const FIXTURE: FakeBankFixture = {
         { accountId: 'ba_sav', mask: '4444', name: 'Savings', type: 'depository', subtype: 'savings', currentCents: 900_000, availableCents: 900_000 },
       ],
       transactions: [
-        { transactionId: 't1', accountId: 'ba_chk', amountCents: 1_250, date: '2026-01-02', name: 'Coffee' },
+        { transactionId: 't1', accountId: 'ba_chk', amountCents: 1_250, date: '2026-01-02', name: 'Coffee', originalDescription: 'SQ *COFFEE 0102', accountOwner: 'Pat', counterparty: 'Coffee Co' },
         { transactionId: 't2', accountId: 'ba_chk', amountCents: -50_000, date: '2026-01-03', name: 'Deposit' },
         { transactionId: 't3', accountId: 'ba_sav', amountCents: 300, date: '2026-01-04', name: 'Fee', pending: true },
       ],
@@ -96,6 +96,8 @@ describe('the fake bank: bank.*', () => {
     const first = call('bank.transactionsSync', 'cn_ops', JSON.stringify({ count: 2 })).data;
     expect(first.added.map((t: any) => t.transactionId)).toEqual(['t1', 't2']);
     expect(first.hasMore).toBe(true);
+    expect(first.added[0]).toMatchObject({ originalDescription: 'SQ *COFFEE 0102', accountOwner: 'Pat', counterparty: 'Coffee Co' });
+    expect(first.added[1]).toMatchObject({ originalDescription: null, accountOwner: null, counterparty: null });
     const next = call('bank.transactionsSync', 'cn_ops', JSON.stringify({ cursor: first.nextCursor, count: 2 })).data;
     expect(next.added.map((t: any) => t.transactionId)).toEqual(['t3']);
     expect(next).toMatchObject({ hasMore: false, modified: [], removed: [] });

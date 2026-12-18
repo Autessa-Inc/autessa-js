@@ -1,4 +1,5 @@
 import {
+  AutessaError,
   type AutessaClient,
   type ClientLike,
   resolveClient,
@@ -30,6 +31,21 @@ import {
   type FirewallTimings,
   type ToolDefinitionFindingKind,
 } from '@autessa/core';
+import { rememberPhase, decide } from './decision';
+import { FirewallSessions, isSignedSessionId, type FirewallSessionOptions } from './sessions';
+
+export {
+  decide,
+  stops,
+  failModeApplies,
+  DEFAULT_SAFE_REPLY,
+  type DecidableVerdict,
+  type DecideOptions,
+  type FirewallDecision,
+  type FirewallHold,
+} from './decision';
+export { FirewallSessions, isSignedSessionId, type FirewallSessionOptions } from './sessions';
+export { checkConversationId } from './conversation';
 
 export type {
   FirewallToolDefinition,
@@ -50,6 +66,8 @@ export type {
   FirewallVoiceScoreResponse,
   FirewallEvent,
   FirewallDashboardResponse,
+  FirewallInstruction,
+  FirewallCheckResult,
 } from '@autessa/core';
 
 /** Where in a turn the check runs. */
@@ -68,7 +86,9 @@ export type InspectRequest = Omit<FirewallInspectRequest, 'phase'> & {
 export type Finding = FirewallFinding & FirewallFindingDetail & { kind?: ToolDefinitionFindingKind | string };
 
 /** The verdict from `inspect()`. */
-export type InspectResponse = Omit<FirewallInspectResponse, 'findings' | 'reasons' | 'eventId'> & {
+export type InspectResponse = Omit<FirewallInspectResponse, 'action' | 'findings' | 'reasons' | 'eventId'> & {
+  /** `ALLOW`, `FLAG`, `CHALLENGE`, `REQUIRE_APPROVAL` or `BLOCK`. A newer server can send one this SDK doesn't know. */
+  action?: FirewallAction;
   /**
    * Why, as reason codes (for example `PROMPT_INJECTION`). Codes are open-ended strings; new ones are added over
    * time. Among them: `TOOL_WITHHELD` (BLOCK: a TOOL_CALL for a tool the TOOL_DEFINITIONS check withheld earlier in
@@ -106,7 +126,7 @@ export type InspectResponse = Omit<FirewallInspectResponse, 'findings' | 'reason
 };
 
 /** What the policy says to do. */
-export type FirewallAction = NonNullable<FirewallInspectResponse['action']>;
+export type FirewallAction = NonNullable<FirewallInspectResponse['action']> | (string & {});
 
 export interface InspectOptions {
   signal?: AbortSignal;
@@ -142,16 +162,11 @@ export interface HandleChallengeOptions {
 /** What `handleChallenge` found. It never includes the answer. */
 export interface ChallengeResult {
   /**
-   * The answer was accepted, so show the person a normal pass. It is also true for a duress answer (see `duress`):
-   * run the original request again only when `proceed` is true, never on `passed` alone.
+   * The answer was accepted. Run the original request again (the same `check*` call, with the same conversation id)
+   * and do what the new verdict says. Never skip that second check: passing the challenge doesn't by itself allow
+   * the step.
    */
   passed: boolean;
-  /**
-   * Go ahead: the answer passed and it wasn't the duress word (`passed && !duress`). The session is now verified:
-   * run the original request again (the same `check*` call, with the same `sessionId`) and it is checked as a
-   * verified person.
-   */
-  proceed: boolean;
   /** The server's status: `PASSED`, `FAILED`, `LOCKED` or `PENDING`. */
   status: NonNullable<FirewallChallengeVerifyResponse['status']>;
   /** Too many wrong answers: verification is paused for this session. Don't ask again; stop the turn. */
@@ -160,14 +175,6 @@ export interface ChallengeResult {
   pending: boolean;
   /** Wrong answers left before the session is locked, when the server counts them. */
   attemptsLeft?: number;
-  /**
-   * The person gave their duress word. For you only: never tell them. `status` is `PASSED` and `passed` is true, so
-   * show them a normal pass. But don't run the step the challenge guarded and don't rerun the check (the session now
-   * counts as verified, so a rerun can be allowed): at a tool call, give the model "That isn't available right now."
-   * as the tool's result; on a user message, answer with that text. Keep refusing it for the rest of the session.
-   * This is what an Autessa agent does after a duress answer.
-   */
-  duress: boolean;
   /** The challenge that was answered. */
   challengeId: string;
 }
@@ -178,16 +185,29 @@ export type VoiceInput =
   | { audio: Uint8Array | Blob; audioFormat?: 'pcm16_16k' | 'wav'; filename?: string }
   | { fileUrl: string };
 
+export interface FirewallOptions {
+  /** How conversation ids become signed session ids. */
+  sessions?: FirewallSessionOptions;
+}
+
 /**
  * The AI Application Firewall. Check every point of a turn (user input, tool call,
- * tool result, final reply, caller voice) and act on the answer.
+ * tool result, final reply, caller voice) and do what the answer says.
  *
  *   const firewall = new Firewall();
- *   const verdict = await firewall.checkInput('conv-1', text);
- *   if (stops(verdict)) ...
+ *   const verdict = await firewall.checkInput('support-chat-42', text, { subjectId: user.id });
+ *   const d = decide(verdict);
+ *   if (!d.proceed) return d.reply;
+ *
+ * Give every check your own conversation id, from your server's records, and the same `subjectId`. The SDK turns it
+ * into a signed session id, so nobody can pick or fake another conversation's. A placeholder such as `demo` and an id
+ * under 8 bytes are refused.
  */
 export class Firewall {
   readonly client: AutessaClient;
+
+  /** The signed session ids. Every check uses it for you. */
+  readonly sessions: FirewallSessions;
 
   /** Caller verification: start a challenge, then verify the caller's answer. */
   readonly challenge: {
@@ -203,12 +223,13 @@ export class Firewall {
     remove(subjectId: string): Promise<FirewallTotpRemoveResponse>;
   };
 
-  constructor(client?: ClientLike) {
+  constructor(client?: ClientLike, options: FirewallOptions = {}) {
     this.client = resolveClient(client, 'firewall');
+    this.sessions = new FirewallSessions(this.client, options.sessions);
     const c = this.client;
     this.challenge = {
       start: (req, options = {}) =>
-        c.post<FirewallChallengeStartResponse>('/clients/aaf/challenge/start', req, signalOf(options)),
+        this.inSession(req, (r) => c.post<FirewallChallengeStartResponse>('/clients/aaf/challenge/start', r, signalOf(options)), options.signal),
       verify: (req, options = {}) =>
         c.post<FirewallChallengeVerifyResponse>('/clients/aaf/challenge/verify', req, signalOf(options)),
     };
@@ -221,14 +242,41 @@ export class Firewall {
     };
   }
 
-  /** Checks one point of a turn and returns what to do (`ALLOW`, `FLAG`, `CHALLENGE`, `REQUIRE_APPROVAL`, `BLOCK`, `DURESS`). */
+  /**
+   * Checks one point of a turn. Pass the verdict to `decide()` for what to do, or to `stops()` for a yes or no.
+   * `sessionId` is your conversation id, or an id that is already signed.
+   *
+   * An answer that isn't a verdict (empty, with no action, or carrying errors) throws an `AutessaError` with code
+   * `BAD_RESPONSE`. Treat that step as blocked: `failModeApplies()` is false for it.
+   */
   async inspect(req: InspectRequest, options: InspectOptions = {}): Promise<InspectResponse> {
-    const verdict = await this.client.post<InspectResponse>('/clients/aaf/inspect', req, signalOf(options));
-    // Remember which phase was checked, so stops(verdict) can tell a tool call or result apart. The verdict's
-    // own (enumerable) fields are unchanged.
+    const verdict = await this.inSession(req, (r) =>
+      this.client.post<InspectResponse>('/clients/aaf/inspect', r, signalOf(options)),
+      options.signal,
+    );
+    requireVerdict(verdict);
+    // Remember which phase was checked, so stops(verdict) and decide(verdict) know it. The verdict's own (enumerable)
+    // fields are unchanged.
     rememberPhase(verdict, req.phase);
     logWarningsOnce(verdict);
     return verdict;
+  }
+
+  /** Sends `req` with its conversation id turned into a signed session id. An expired id is replaced once. */
+  private async inSession<R extends { sessionId?: string; subjectId?: string }, T>(
+    req: R,
+    send: (req: R) => Promise<T>,
+    signal?: AbortSignal,
+  ): Promise<T> {
+    const conversationId = req.sessionId as string;
+    const sessionId = await unlessAborted(this.sessions.get(conversationId, req.subjectId), signal);
+    try {
+      return await send({ ...req, sessionId });
+    } catch (err) {
+      const expired = err instanceof AutessaError && err.code === 'SESSION_EXPIRED';
+      if (!expired || isSignedSessionId(conversationId)) throw err;
+      return send({ ...req, sessionId: await unlessAborted(this.sessions.renew(conversationId, req.subjectId, sessionId), signal) });
+    }
   }
 
   /** Checks what the user said (USER_INPUT). */
@@ -279,21 +327,20 @@ export class Firewall {
    *
    * Use it when a check returns `CHALLENGE`, at any point of a turn (`USER_INPUT`, `TOOL_CALL` and so on):
    * show `verdict.challenge.prompt`, collect the answer **outside the conversation** (your own masked input, or a
-   * separate voice turn), then call this. When `proceed` is true, run the original request again: the same `check*`
-   * call with the same `sessionId` (the user's message, or the tool call). The session stays verified for the
-   * policy's verified time, so the rerun is checked as a verified person. On `duress` (`passed` is true too), don't
-   * rerun: refuse the guarded step.
+   * separate voice turn), then call this. When it passed, run the original request again: the same `check*` call with
+   * the same conversation id, and do what the new verdict says. The second check is required: it can still stop the step.
    *
    * The answer is a secret. It goes only to the verify call: it is not returned, stored or logged here, and it must
    * never be added to the model's messages, your chat history or your logs.
    *
-   *   const verdict = await firewall.checkToolCall('conv-1', 'refund', { amount: 40 });
-   *   if (verdict.action === 'CHALLENGE') {
-   *     const answer = await askMasked(verdict.challenge?.prompt);   // your UI, not the model
-   *     const r = await firewall.handleChallenge(verdict, answer);
-   *     if (r.duress) toolResult = "That isn't available right now."; // looks verified; the tool doesn't run
-   *     else if (r.proceed) await firewall.checkToolCall('conv-1', 'refund', { amount: 40 }); // then run the tool
+   *   const check = () => firewall.checkToolCall(conversationId, 'refund', { amount: 40 });
+   *   let verdict = await check();
+   *   if (decide(verdict, { canVerify: true }).hold?.kind === 'VERIFY') {
+   *     const answer = await askMasked(verdict.challenge?.prompt); // your UI, not the model
+   *     if ((await firewall.handleChallenge(verdict, answer)).passed) verdict = await check();
    *   }
+   *   const d = decide(verdict);
+   *   const toolResult = d.proceed ? await refund({ amount: 40 }) : d.toolResult;
    *
    * Throws a `TypeError` when there is no challenge ID to answer or `answer` isn't a string (nothing is sent, so no
    * failed attempt is counted), and the usual `AutessaError`s (a `NotFoundError` when the challenge expired: start a
@@ -312,15 +359,12 @@ export class Firewall {
     if (options.method) req.method = options.method;
     const res = await this.challenge.verify(req, signalOf(options));
     const status = res.status ?? 'FAILED';
-    const duress = res.duress === true;
     return {
       passed: status === 'PASSED',
-      proceed: status === 'PASSED' && !duress,
       status,
       locked: status === 'LOCKED',
       pending: status === 'PENDING',
       ...(typeof res.attemptsLeft === 'number' ? { attemptsLeft: res.attemptsLeft } : {}),
-      duress,
       challengeId,
     };
   }
@@ -387,6 +431,17 @@ export class Firewall {
   }
 }
 
+/** `work`, or the signal's reason if that comes first. The work goes on: other checks may be waiting for the same session. */
+function unlessAborted<T>(work: Promise<T>, signal?: AbortSignal): Promise<T> {
+  if (!signal) return work;
+  return new Promise((resolve, reject) => {
+    const stop = (): void => reject(signal.reason);
+    if (signal.aborted) stop();
+    signal.addEventListener('abort', stop, { once: true });
+    work.then(resolve, reject).finally(() => signal.removeEventListener('abort', stop));
+  });
+}
+
 function signalOf(o: InspectOptions): { signal?: AbortSignal } {
   return o.signal ? { signal: o.signal } : {};
 }
@@ -418,65 +473,23 @@ function challengeIdOf(source: ChallengeSource | null | undefined): string | und
   return typeof id === 'string' && id.trim() ? id : undefined;
 }
 
-/** The actions that mean "don't go ahead as is", at any phase. DURESS also stops, but only at a tool call or result. */
-const STOPPING: ReadonlySet<string> = new Set(['BLOCK', 'CHALLENGE', 'REQUIRE_APPROVAL']);
-
-/** The phases where an enforced DURESS stops: don't run the tool, or withhold its result. */
-const DURESS_STOPS_AT: ReadonlySet<string> = new Set(['TOOL_CALL', 'TOOL_RESULT']);
-
-/**
- * Where a verdict from `inspect()` keeps the phase it was checked at. `Symbol.for` gives the same key in every copy
- * of this module (the ESM and CJS builds, or a nested version), so `stops()` from one copy reads a verdict from
- * another. The property is non-enumerable: it isn't serialized, spread or compared.
- */
-const PHASE_KEY = Symbol.for('autessa.firewall.phase');
-
-function rememberPhase(verdict: unknown, phase: Phase): void {
-  if (!verdict || typeof verdict !== 'object') return;
-  try {
-    Object.defineProperty(verdict, PHASE_KEY, { value: phase, enumerable: false, configurable: true, writable: true });
-  } catch {
-    // A frozen verdict keeps no phase; pass it to stops() instead.
-  }
-}
-
-function phaseOf(verdict: object): string | undefined {
-  const phase = (verdict as Record<symbol, unknown>)[PHASE_KEY];
-  return typeof phase === 'string' ? phase : undefined;
-}
-
-/**
- * What to give the model when a tool call or tool result is stopped for `DURESS`: the same answer an Autessa agent
- * gives. It has no code and no reason, so nothing reveals the duress.
- */
-export const NOT_AVAILABLE = "That isn't available right now.";
-
-/**
- * True when the turn must not go ahead as is: an enforced BLOCK, CHALLENGE or REQUIRE_APPROVAL, or an enforced
- * DURESS at a tool call or tool result. For DURESS, don't run the tool (TOOL_CALL) or withhold what it returned
- * (TOOL_RESULT), and give the model {@link NOT_AVAILABLE}. DURESS at any other phase doesn't stop: carry on
- * normally. Always false in monitor mode (`enforced: false`), where the action is only what the policy would do.
- * A verdict without `enforced` counts as enforced.
- *
- * The phase is known for a verdict returned by this SDK's `check*` or `inspect` calls. For a verdict you got
- * another way (a copy, a cache), pass `phase`. A `phase` that isn't a string is ignored, so `verdicts.some(stops)`
- * works.
- */
-export function stops(verdict: Pick<InspectResponse, 'action' | 'enforced'> | null | undefined, phase?: Phase): boolean {
-  if (!verdict || verdict.enforced === false) return false;
-  const action = verdict.action ?? 'ALLOW';
-  if (STOPPING.has(action)) return true;
-  if (action !== 'DURESS') return false;
-  const checkedAt = typeof phase === 'string' ? phase : phaseOf(verdict);
-  return checkedAt !== undefined && DURESS_STOPS_AT.has(checkedAt);
-}
-
-/**
- * True for an enforced DURESS: the person used their duress word. Never show it to them. At a tool call or tool
- * result `stops()` is also true: don't run the tool or withhold its result, and give the model {@link NOT_AVAILABLE}.
- */
-export function isDuress(verdict: Pick<InspectResponse, 'action' | 'enforced'> | null | undefined): boolean {
-  return !!verdict && verdict.enforced !== false && verdict.action === 'DURESS';
+/** Throws unless `verdict` can be read as one, so an answer from something in between never counts as allowed. */
+function requireVerdict(verdict: unknown): asserts verdict is InspectResponse {
+  const v = verdict as { action?: unknown; errors?: unknown } | null | undefined;
+  const why =
+    !v || typeof v !== 'object' || Array.isArray(v)
+      ? 'was not a JSON object'
+      : Array.isArray(v.errors) && v.errors.length > 0
+        ? 'carried errors'
+        : typeof v.action !== 'string' || !v.action
+          ? 'had no action'
+          : undefined;
+  if (!why) return;
+  throw new AutessaError({
+    status: 200,
+    code: 'BAD_RESPONSE',
+    message: `The firewall's response ${why}, so it can't be trusted. Check AUTESSA_BASE_URL and any proxy in between.`,
+  });
 }
 
 /** The text to show instead of a blocked one: the policy's `safeReply`, else `fallback`. */
@@ -491,26 +504,23 @@ export function audioToBase64(bytes: Uint8Array): string {
 }
 
 /**
- * Names of the tools a TOOL_DEFINITIONS verdict says to withhold. Empty in monitor mode
- * (`enforced: false`). Uses `withheldTools` when the server sends it (entries are
- * `server/name` or `name`; the server's list is authoritative), else the findings that name a tool with a BLOCK outcome. When the
- * whole verdict is blocking and nothing names a tool, every tool is withheld.
+ * Names of the tools a TOOL_DEFINITIONS verdict says to withhold. Empty in monitor mode. Follows the server's
+ * instructions and its `withheldTools` list (entries are `server/name` or `name`). Without either, it uses the findings
+ * that name a tool. When the definitions are stopped and nothing names a tool, every tool is withheld.
  */
 export function withheldToolNames(verdict: InspectResponse, tools: ReadonlyArray<{ name: string; server?: string }> = []): Set<string> {
   const named = new Set<string>();
-  if (verdict.enforced === false) return named;
-  if (Array.isArray(verdict.withheldTools)) {
-    for (const entry of verdict.withheldTools) {
-      const match = tools.find((t) => entry === t.name || entry === `${t.server ?? ''}/${t.name}`);
-      named.add(match ? match.name : entry.includes('/') ? entry.slice(entry.lastIndexOf('/') + 1) : entry);
-    }
-    return named;
+  const d = decide(verdict, { phase: 'TOOL_DEFINITIONS' });
+  for (const entry of d.withheldTools) {
+    const matches = tools.filter((t) => entry === t.name || entry === `${t.server ?? ''}/${t.name}`);
+    if (matches.length === 0) named.add(entry.includes('/') ? entry.slice(entry.lastIndexOf('/') + 1) : entry);
+    for (const t of matches) named.add(t.name);
   }
+  if (d.proceed || named.size > 0) return named;
   for (const f of verdict.findings ?? []) {
     const name = f.toolName ?? (typeof f.detail === 'string' ? tools.find((t) => t.name === f.detail)?.name : undefined);
-    if (name && (f.action === undefined || STOPPING.has(f.action))) named.add(name);
+    if (name && f.action !== 'ALLOW' && f.action !== 'FLAG') named.add(name);
   }
-  if (named.size === 0 && STOPPING.has(verdict.action ?? 'ALLOW')) for (const t of tools) named.add(t.name);
+  if (named.size === 0) for (const t of tools) named.add(t.name);
   return named;
 }
-

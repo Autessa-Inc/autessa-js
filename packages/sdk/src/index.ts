@@ -38,7 +38,7 @@ export {
   type AutessaClientOptions,
   type ClientLike,
 } from '@autessa/core';
-export { Firewall, stops, withheldToolNames, safeReplyOf, type InspectRequest, type InspectResponse, type CheckOptions } from '@autessa/firewall';
+export { Firewall, decide, stops, failModeApplies, withheldToolNames, safeReplyOf, type InspectRequest, type InspectResponse, type CheckOptions } from '@autessa/firewall';
 export { Redact, ChunkUploader } from '@autessa/redact';
 export { Rag, Drive } from '@autessa/rag';
 export { Messaging } from '@autessa/messaging';

@@ -17,7 +17,7 @@ describe('inspect warnings', () => {
   it('a response with warnings parses and keeps them', async () => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
     const mock = mockFetch([{ json: { action: 'ALLOW', enforced: true, warnings: [NO_SUBJECT] } }]);
-    const v = await make(mock).checkInput('s1', 'hello');
+    const v = await make(mock).checkInput('aafs1.test.signed.1.sig', 'hello');
     expect(v.action).toBe('ALLOW');
     expect(v.warnings).toEqual([NO_SUBJECT]);
     expect(warn).toHaveBeenCalledTimes(1);
@@ -28,10 +28,10 @@ describe('inspect warnings', () => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
     const mock = mockFetch([{ json: { action: 'FLAG', enforced: true, reasons: ['PROMPT_INJECTION'] } }, { json: { action: 'ALLOW', warnings: null } }]);
     const fw = make(mock);
-    const v = await fw.checkInput('s1', 'hello');
+    const v = await fw.checkInput('aafs1.test.signed.1.sig', 'hello');
     expect(v.action).toBe('FLAG');
     expect(v.warnings).toBeUndefined();
-    expect((await fw.checkInput('s1', 'hi')).warnings).toBeNull();
+    expect((await fw.checkInput('aafs1.test.signed.1.sig', 'hi')).warnings).toBeNull();
     expect(warn).not.toHaveBeenCalled();
   });
 
@@ -41,10 +41,10 @@ describe('inspect warnings', () => {
     const b = 'Warning B for the once-per-process test.';
     const mock = mockFetch([{ json: { action: 'ALLOW', warnings: [a] } }, { json: { action: 'ALLOW', warnings: [a, b] } }, { json: { action: 'ALLOW', warnings: [b] } }]);
     const fw = make(mock);
-    await fw.checkInput('s1', 'one');
-    await make(mockFetch([{ json: { action: 'ALLOW', warnings: [a] } }])).checkInput('s2', 'other client');
-    await fw.checkToolCall('s1', 'lookup', {});
-    await fw.checkOutput('s1', 'reply');
+    await fw.checkInput('aafs1.test.signed.1.sig', 'one');
+    await make(mockFetch([{ json: { action: 'ALLOW', warnings: [a] } }])).checkInput('aafs1.test.signed.1.sig', 'other client');
+    await fw.checkToolCall('aafs1.test.signed.1.sig', 'lookup', {});
+    await fw.checkOutput('aafs1.test.signed.1.sig', 'reply');
     expect(warn.mock.calls.map((c) => c[0])).toEqual([`[autessa/firewall] inspect warning: ${a}`, `[autessa/firewall] inspect warning: ${b}`]);
   });
 
@@ -53,14 +53,14 @@ describe('inspect warnings', () => {
       throw new Error('console is broken');
     });
     const mock = mockFetch([{ json: { action: 'ALLOW', warnings: ['A warning for the broken-console test.'] } }]);
-    expect((await make(mock).checkInput('s1', 'x')).action).toBe('ALLOW');
+    expect((await make(mock).checkInput('aafs1.test.signed.1.sig', 'x')).action).toBe('ALLOW');
   });
 
   it('an unknown request field is a ValidationError that keeps the server message', async () => {
     const message = 'Unknown field `toolArgs`. Did you mean `args`?';
     const mock = mockFetch([{ status: 400, json: { errors: [message] } }]);
     const err = await make(mock)
-      .inspect({ sessionId: 's1', phase: 'TOOL_CALL', toolName: 'refund', toolArgs: { amount: 1 } } as never)
+      .inspect({ sessionId: 'aafs1.test.signed.1.sig', phase: 'TOOL_CALL', toolName: 'refund', toolArgs: { amount: 1 } } as never)
       .catch((e: Error) => e);
     expect(err).toBeInstanceOf(ValidationError);
     expect((err as ValidationError).status).toBe(400);

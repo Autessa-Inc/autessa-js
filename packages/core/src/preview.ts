@@ -3,7 +3,7 @@
  * They move into the generated models when the spec includes them. Shapes may change.
  */
 
-/** One tool definition to check with the `TOOL_DEFINITIONS` phase. Preview. */
+/** One tool definition to check with the `TOOL_DEFINITIONS` phase. */
 export interface FirewallToolDefinition {
   name: string;
   description?: string;
@@ -13,17 +13,17 @@ export interface FirewallToolDefinition {
   server?: string;
 }
 
-/** Finding kinds for tool definitions. Preview. */
+/** Finding kinds for tool definitions. */
 export type ToolDefinitionFindingKind =
   | 'TOOL_POISONING'
   | 'DEFINITION_CHANGED'
   | 'HIDDEN_INSTRUCTIONS'
   | 'EXCESSIVE_PERMISSION';
 
-/** Which detection layers run: faster, or more thorough. Preview. */
+/** Which detection layers run: faster, or more thorough. */
 export type FirewallProfile = 'fast' | 'balanced' | 'thorough';
 
-/** How long the check took, in milliseconds, overall and per layer. Preview. */
+/** How long the check took, in milliseconds, overall and per layer. */
 export interface FirewallTimings {
   total?: number;
   layers?: Record<string, number>;

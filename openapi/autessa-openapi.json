@@ -3,7 +3,8 @@
   "info": {
     "description": "The Autessa developer API. Authenticate with `Authorization: <key>` (no Bearer prefix): a client API key, or a deploy key for /clients/deploy and /clients/pipelines.",
     "title": "Autessa API",
-    "version": "2026-11"
+    "version": "2026-11",
+    "x-autessa-firewall-contract": "0.3.0"
   },
   "servers": [
     {
@@ -90,6 +91,46 @@
               }
             },
             "description": "OK"
+          },
+          "400": {
+            "description": "SESSION_NOT_SIGNED: sessionId starts like a signed session id but isn't a complete one.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The signed session id was refused; errorCode says why. SESSION_INVALID: it wasn't made for this company and this subjectId, or it is dated in the future. SESSION_EXPIRED: it is more than 8 days old or its secret was replaced; start the conversation's session again and it carries on. SESSION_SUBJECT_MISMATCH: the conversation belongs to another subjectId; start a new one. SESSION_NEEDS_SUBJECT: the session was signed without a subjectId, so nobody can be verified in it.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "SESSION_RATE_LIMITED: too many new sessions for this person or company. Use one session per conversation.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "SESSION_CHECK_UNAVAILABLE: the session id can't be checked right now. Nothing was inspected, so treat the step as blocked and try again.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
           }
         },
         "summary": "Start a verification",
@@ -298,6 +339,46 @@
               }
             },
             "description": "OK"
+          },
+          "400": {
+            "description": "The request is invalid. An unknown top-level field is refused: the error names it and, when it is close to a real field or a common alias, suggests it (\"Unknown field `toolArgs`. Did you mean `args`?\"); otherwise it lists the fields inspect takes. Only top-level fields are checked: anything inside args or result is yours. SESSION_NOT_SIGNED: sessionId starts like a signed session id but isn't a complete one.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The signed session id was refused; errorCode says why. SESSION_INVALID: it wasn't made for this company and this subjectId, or it is dated in the future. SESSION_EXPIRED: it is more than 8 days old or its secret was replaced; start the conversation's session again and it carries on. SESSION_SUBJECT_MISMATCH: the conversation belongs to another subjectId; start a new one.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "SESSION_RATE_LIMITED: too many new sessions for this person or company. Use one session per conversation.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "SESSION_CHECK_UNAVAILABLE: the session id can't be checked right now. Nothing was inspected, so treat the step as blocked and try again.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
           }
         },
         "summary": "Inspect one turn",
@@ -6742,6 +6823,167 @@
         }
       }
     },
+    "/agent-firewall/sessions/clear": {
+      "post": {
+        "operationId": "clearFirewallSession",
+        "summary": "Clear a conversation's firewall state",
+        "description": "Clears part of one conversation's firewall state, for example once an admin has checked that a held conversation is safe. Company admins only (the owner, or a member who manages team members), and only conversations of their own company. Every clear is recorded as a firewall event with reason ADMIN_OVERRIDE, and the company's admins get a security notification linking to it.",
+        "tags": [
+          "aaf"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ClearSessionRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Cleared.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ClearSessionResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "conversationRef is missing or longer than 128 characters, parts is empty or names an unknown part, or reason isn't 3 to 500 characters.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "errors": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      },
+                      "description": "What was wrong, in plain words."
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not a company admin.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "errors": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      },
+                      "description": "What was wrong, in plain words."
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The firewall's session store is unavailable, so nothing was cleared (\"Firewall state can't be cleared right now: the session store is unavailable. Try again.\"), or the clear was only partly done. Trying again is safe.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "errors": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      },
+                      "description": "What was wrong, in plain words."
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/clients/aaf/session/start": {
+      "post": {
+        "operationId": "startSession",
+        "summary": "Start a session",
+        "description": "Get the signed session id for one of your conversations. Asking again for the same conversation gives a new id for the same session, so nothing the firewall remembers is lost. Call it from your server, once per conversation. The key needs AAF_SESSION_START.",
+        "tags": [
+          "aaf"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SessionStartRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The session id.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SessionStartResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "conversationId is missing, or errorCode says what is wrong with it: CONVERSATION_ID_PLACEHOLDER, CONVERSATION_ID_TOO_SHORT or CONVERSATION_ID_TOO_LONG. Or subjectId is too long, or environment is unknown.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "SESSION_SUBJECT_MISMATCH: the conversation belongs to another subjectId; start a new one. Or the key lacks AAF_SESSION_START.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "SESSION_RATE_LIMITED: too many session starts for this person or company. Keep the id until expiresAt.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "SESSION_CHECK_UNAVAILABLE: a session can't be started right now. Try again.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/clients/cards/cards": {
       "post": {
         "operationId": "agentCardsList",
@@ -9236,7 +9478,7 @@
           },
           "sessionId": {
             "type": "string",
-            "description": "Attempts and locks are counted per session."
+            "description": "The conversation to verify the person in: the same signed session id you send to inspect, for this request's subjectId. Attempts and locks are counted per session."
           },
           "subjectId": {
             "type": "string",
@@ -9333,10 +9575,6 @@
             "items": {
               "type": "string"
             }
-          },
-          "duress": {
-            "type": "boolean",
-            "description": "True when the duress word was given. For you only: never tell the person."
           },
           "errors": {
             "type": "array",
@@ -13222,7 +13460,7 @@
           },
           "sessionId": {
             "type": "string",
-            "description": "Your session or conversation id. Checks that span calls are kept per session."
+            "description": "The conversation. The session id that /clients/aaf/session/start returned for it (it starts with aafs1., see docs/SESSION-TOKENS.md), or that your own server signed: one per conversation, for this request's subjectId. The first subjectId to use a conversation keeps it, so start a new conversation when the person changes, including when they sign in. A signed id that is forged, expired or someone else's is refused with an error, never let through. A plain id that isn't signed is still accepted; that will end, so start a session."
           },
           "subjectId": {
             "type": "string",
@@ -13253,6 +13491,19 @@
             "items": {
               "$ref": "#/components/schemas/ToolDefinitionDto"
             }
+          },
+          "signals": {
+            "type": "array",
+            "maxItems": 20,
+            "items": {
+              "$ref": "#/components/schemas/FirewallSignal"
+            },
+            "description": "Reserved for outside checks' results. Not accepted yet: ignored until the feature ships."
+          },
+          "toolServer": {
+            "type": "string",
+            "maxLength": 200,
+            "description": "TOOL_CALL and TOOL_RESULT: the MCP server the tool comes from, as the same name TOOL_DEFINITIONS sends in `server`. Leave it out for a tool of your own app. It decides which of the policy's per-tool settings apply."
           }
         },
         "required": [
@@ -13265,7 +13516,7 @@
         "properties": {
           "action": {
             "type": "string",
-            "description": "DURESS is for you only: never show it to the end user."
+            "description": "ALLOW, FLAG, CHALLENGE, REQUIRE_APPROVAL or BLOCK. An action you don't know counts as BLOCK. What each one does at each phase is in x-autessa-firewall-actions."
           },
           "anomaly": {
             "$ref": "#/components/schemas/FirewallAnomaly"
@@ -13297,7 +13548,7 @@
           },
           "eventId": {
             "type": "string",
-            "description": "The recorded event, when one was recorded."
+            "description": "The recorded event, when one was recorded. On REQUIRE_APPROVAL with enforced true it is the approval ID: the request an admin approves or rejects. In monitor mode no request is created, so there is nothing to approve. Being rolled out, so code for both: where approvals per session are on, a retry of the same held call (same session, tool and arguments) returns the same eventId while the request waits and creates no new request, and once an admin approves it the same call in that session is allowed (once, within an hour, unless approved for the whole conversation). Where they aren't on yet, each retry gets a new eventId, and an approval doesn't let the call through: keep holding it."
           },
           "exception": {
             "$ref": "#/components/schemas/AutessaResponse_Draft",
@@ -13316,7 +13567,8 @@
             "type": "array",
             "items": {
               "type": "string"
-            }
+            },
+            "description": "Why, as reason codes (for example PROMPT_INJECTION). Codes are open-ended: new ones are added, so handle a code you don't know. These two are being rolled out and don't appear where they aren't on yet: TOOL_WITHHELD (BLOCK, at TOOL_CALL): the tool was withheld by a TOOL_DEFINITIONS check earlier in this session, so it can't be called. APPROVAL_REJECTED (BLOCK, at TOOL_CALL): an admin rejected this exact call; tell the person it was rejected."
           },
           "redactedText": {
             "type": "string"
@@ -13337,7 +13589,42 @@
             "type": "array",
             "items": {
               "type": "string"
-            }
+            },
+            "description": "TOOL_DEFINITIONS: the tools to withhold from the agent when the action is enforced (\"server/name\"). Being rolled out: where it's on, a later TOOL_CALL for one of them in the same session is BLOCK with reason TOOL_WITHHELD. Where it isn't on yet, that call is checked like any other, so don't offer a withheld tool to the agent, and refuse a call to it yourself."
+          },
+          "warnings": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Plain sentences for your logs, when something wasn't checked: your company has no firewall policy yet; a check the policy turns on can't work with what this request sent (unusual-request checks or a daily sensitive-records limit with no subjectId, or sensitive-records limits at a TOOL_CALL or TOOL_RESULT with no toolDisclosure); or a flagged text is too long for the reviewer model to read in full. The decision is unaffected. Absent when there are none."
+          },
+          "policy": {
+            "type": "string",
+            "description": "Which policy applied: NAMED (this request's policyName), COMPANY_DEFAULT, OFF (the policy is turned off), or NONE (your company has no firewall policy yet). With OFF and NONE nothing was checked, so the action is ALLOW whatever was sent. Absent when the policy couldn't be read: the action is then BLOCK with reason FIREWALL_ERROR. Values are open-ended, so handle one you don't know."
+          },
+          "policyVersion": {
+            "type": "string",
+            "description": "The version of the policy that decided this, with its per-tool settings: the same value the policy API returns as `policyVersion`. Absent when your company has no firewall policy."
+          },
+          "instructions": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FirewallInstruction"
+            },
+            "description": "What to do with this step, in order. Follow these rather than deciding from action. In monitor mode it is a single pass. Being rolled out: absent where it isn't on yet; then go by action and enforced."
+          },
+          "checks": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FirewallCheckResult"
+            },
+            "description": "The checks that were skipped or failed on this step. Checks that ran aren't listed. Being rolled out: absent where it isn't on yet, and when every check ran."
+          },
+          "points": {
+            "type": "number",
+            "minimum": 0,
+            "description": "The points charged for this step. A check that was skipped or failed costs nothing. Being rolled out: absent where it isn't on yet."
           }
         }
       },
@@ -22007,7 +22294,7 @@
         "properties": {
           "sessionId": {
             "type": "string",
-            "description": "Your session or conversation id. Checks that span calls are kept per session.",
+            "description": "The conversation. The session id that /clients/aaf/session/start returned for it (it starts with aafs1., see docs/SESSION-TOKENS.md), or that your own server signed: one per conversation, for this request's subjectId. The first subjectId to use a conversation keeps it, so start a new conversation when the person changes, including when they sign in. A signed id that is forged, expired or someone else's is refused with an error, never let through. A plain id that isn't signed is still accepted; that will end, so start a session.",
             "maxLength": 200
           },
           "phase": {
@@ -22082,6 +22369,19 @@
           "toolGated": {
             "type": "boolean",
             "description": "Optional. Marks the tool as needing a verified person. It can add protection for a tool, never remove it: when the policy has a setting for this tool, the policy's setting is used."
+          },
+          "signals": {
+            "type": "array",
+            "maxItems": 20,
+            "items": {
+              "$ref": "#/components/schemas/FirewallSignal"
+            },
+            "description": "Reserved for outside checks' results. Not accepted yet: ignored until the feature ships."
+          },
+          "toolServer": {
+            "type": "string",
+            "maxLength": 200,
+            "description": "TOOL_CALL and TOOL_RESULT: the MCP server the tool comes from, as the same name TOOL_DEFINITIONS sends in `server`. Leave it out for a tool of your own app. It decides which of the policy's per-tool settings apply."
           }
         },
         "required": [
@@ -22123,14 +22423,13 @@
             "properties": {
               "action": {
                 "type": "string",
-                "description": "DURESS is for you only: never show it to the end user.",
+                "description": "ALLOW, FLAG, CHALLENGE, REQUIRE_APPROVAL or BLOCK. An action you don't know counts as BLOCK. What each one does at each phase is in x-autessa-firewall-actions.",
                 "enum": [
                   "ALLOW",
                   "FLAG",
                   "CHALLENGE",
                   "REQUIRE_APPROVAL",
-                  "BLOCK",
-                  "DURESS"
+                  "BLOCK"
                 ]
               },
               "enforced": {
@@ -22141,7 +22440,8 @@
                 "type": "array",
                 "items": {
                   "type": "string"
-                }
+                },
+                "description": "Why, as reason codes (for example PROMPT_INJECTION). Codes are open-ended: new ones are added, so handle a code you don't know. These two are being rolled out and don't appear where they aren't on yet: TOOL_WITHHELD (BLOCK, at TOOL_CALL): the tool was withheld by a TOOL_DEFINITIONS check earlier in this session, so it can't be called. APPROVAL_REJECTED (BLOCK, at TOOL_CALL): an admin rejected this exact call; tell the person it was rejected."
               },
               "findings": {
                 "type": "array",
@@ -22163,7 +22463,41 @@
               },
               "eventId": {
                 "type": "string",
-                "description": "The recorded event, when one was recorded."
+                "description": "The recorded event, when one was recorded. On REQUIRE_APPROVAL with enforced true it is the approval ID: the request an admin approves or rejects. In monitor mode no request is created, so there is nothing to approve. Being rolled out, so code for both: where approvals per session are on, a retry of the same held call (same session, tool and arguments) returns the same eventId while the request waits and creates no new request, and once an admin approves it the same call in that session is allowed (once, within an hour, unless approved for the whole conversation). Where they aren't on yet, each retry gets a new eventId, and an approval doesn't let the call through: keep holding it."
+              },
+              "warnings": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                },
+                "description": "Plain sentences for your logs, when something wasn't checked: your company has no firewall policy yet; a check the policy turns on can't work with what this request sent (unusual-request checks or a daily sensitive-records limit with no subjectId, or sensitive-records limits at a TOOL_CALL or TOOL_RESULT with no toolDisclosure); or a flagged text is too long for the reviewer model to read in full. The decision is unaffected. Absent when there are none."
+              },
+              "policy": {
+                "type": "string",
+                "description": "Which policy applied: NAMED (this request's policyName), COMPANY_DEFAULT, OFF (the policy is turned off), or NONE (your company has no firewall policy yet). With OFF and NONE nothing was checked, so the action is ALLOW whatever was sent. Absent when the policy couldn't be read: the action is then BLOCK with reason FIREWALL_ERROR. Values are open-ended, so handle one you don't know."
+              },
+              "policyVersion": {
+                "type": "string",
+                "description": "The version of the policy that decided this, with its per-tool settings: the same value the policy API returns as `policyVersion`. Absent when your company has no firewall policy."
+              },
+              "instructions": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/FirewallInstruction"
+                },
+                "description": "What to do with this step, in order. Follow these rather than deciding from action. In monitor mode it is a single pass. Being rolled out: absent where it isn't on yet; then go by action and enforced."
+              },
+              "checks": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/FirewallCheckResult"
+                },
+                "description": "The checks that were skipped or failed on this step. Checks that ran aren't listed. Being rolled out: absent where it isn't on yet, and when every check ran."
+              },
+              "points": {
+                "type": "number",
+                "minimum": 0,
+                "description": "The points charged for this step. A check that was skipped or failed costs nothing. Being rolled out: absent where it isn't on yet."
               }
             }
           }
@@ -22860,7 +23194,7 @@
         "properties": {
           "sessionId": {
             "type": "string",
-            "description": "Attempts and locks are counted per session."
+            "description": "The conversation to verify the person in: the same signed session id you send to inspect, for this request's subjectId. Attempts and locks are counted per session."
           },
           "subjectId": {
             "type": "string",
@@ -22980,10 +23314,6 @@
               },
               "attemptsLeft": {
                 "type": "integer"
-              },
-              "duress": {
-                "type": "boolean",
-                "description": "True when the duress word was given. For you only: never tell the person."
               }
             }
           }
@@ -27181,6 +27511,133 @@
           }
         }
       },
+      "ClearSessionRequest": {
+        "type": "object",
+        "required": [
+          "conversationRef",
+          "parts",
+          "reason"
+        ],
+        "description": "Which conversation, what to clear and why.",
+        "properties": {
+          "conversationRef": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128,
+            "description": "The conversation id, or api:<sessionId> for an API session, as on its firewall events (conversationId)."
+          },
+          "parts": {
+            "type": "array",
+            "minItems": 1,
+            "items": {
+              "type": "string",
+              "enum": [
+                "ALL",
+                "HOLD",
+                "VERIFICATION",
+                "WITHHELD",
+                "DURESS",
+                "SENSITIVE_READ"
+              ]
+            },
+            "description": "What to clear. HOLD: a prompt injection held across turns. VERIFICATION: the verification locks and wrong-answer counts of the conversation and of each person (or address) who tried to verify in it, and a verification the firewall asked for and nobody has given yet; authenticator apps and passphrases are left as they are. WITHHELD: every withheld tool. DURESS: duress ends, and a duress pass given before now no longer counts, so the person must verify again. SENSITIVE_READ: the conversation no longer counts as having read sensitive records, until it reads some again. ALL: every part."
+          },
+          "reason": {
+            "type": "string",
+            "minLength": 3,
+            "maxLength": 500,
+            "description": "Why, for the event and the admins' notification: 3 to 500 characters after trimming."
+          }
+        }
+      },
+      "ClearSessionResponse": {
+        "type": "object",
+        "description": "What was cleared. A conversation with nothing stored is not an error: the message says so.",
+        "properties": {
+          "conversationRef": {
+            "type": "string"
+          },
+          "cleared": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "enum": [
+                "HOLD",
+                "VERIFICATION",
+                "WITHHELD",
+                "DURESS",
+                "SENSITIVE_READ"
+              ]
+            },
+            "description": "The parts cleared, ALL expanded, in the order HOLD, VERIFICATION, WITHHELD, DURESS, SENSITIVE_READ."
+          },
+          "eventId": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The ADMIN_OVERRIDE event that records the clear; null when it couldn't be recorded."
+          },
+          "message": {
+            "type": "string",
+            "description": "What was cleared, in plain words."
+          },
+          "errors": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        }
+      },
+      "SessionStartRequest": {
+        "type": "object",
+        "required": [
+          "conversationId"
+        ],
+        "properties": {
+          "conversationId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 1024,
+            "description": "Your own id for the conversation, from your server's records and never from the browser unchecked. 8 to 1,024 bytes, and not a placeholder such as \"demo\"; add a prefix to a short one (support-chat-42)."
+          },
+          "subjectId": {
+            "type": "string",
+            "maxLength": 200,
+            "description": "Your id for the signed-in person, from your own sign-in. Send the same one with every call of the conversation. Leave it out when nobody is signed in."
+          },
+          "environment": {
+            "type": "string",
+            "enum": [
+              "PRODUCTION",
+              "SANDBOX"
+            ],
+            "default": "PRODUCTION",
+            "description": "The same conversationId gives a different session in each."
+          }
+        }
+      },
+      "SessionStartResponse": {
+        "type": "object",
+        "properties": {
+          "sessionId": {
+            "type": "string",
+            "description": "Send it as sessionId, with the same subjectId, on every firewall call of the conversation."
+          },
+          "expiresAt": {
+            "type": "string",
+            "format": "date-time",
+            "description": "When it stops being accepted, 8 days from now. Start the session again before then: the conversation keeps its session."
+          },
+          "errors": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        }
+      },
       "AgentCardIntentType": {
         "type": "string",
         "enum": [
@@ -28053,6 +28510,1613 @@
           }
         }
       },
+      "FirewallMode": {
+        "type": "string",
+        "enum": [
+          "OFF",
+          "MONITOR",
+          "ENFORCE"
+        ],
+        "description": "OFF: nothing is checked. MONITOR: checks run and are recorded, nothing is stopped. ENFORCE: checks run and their actions apply. A policy that names no mode is OFF: choose MONITOR or ENFORCE to turn checks on."
+      },
+      "FirewallFailMode": {
+        "type": "string",
+        "enum": [
+          "OPEN",
+          "CLOSED"
+        ],
+        "description": "What happens when a check can't run (a model or store is down), the same for every check: OPEN carries on, CLOSED blocks. A check that couldn't run never counts as passed, and never counts as verified."
+      },
+      "FirewallProfile": {
+        "type": "string",
+        "enum": [
+          "FAST",
+          "BALANCED",
+          "THOROUGH"
+        ],
+        "description": "Which layers run, trading latency for depth."
+      },
+      "FirewallAgentSetting": {
+        "type": "string",
+        "enum": [
+          "OFF",
+          "COMPANY",
+          "CUSTOM"
+        ],
+        "description": "Agent policies only. OFF: the firewall is off for this agent. COMPANY: the company default applies. CUSTOM: this policy applies."
+      },
+      "FirewallPhase": {
+        "type": "string",
+        "enum": [
+          "USER_INPUT",
+          "TOOL_CALL",
+          "TOOL_RESULT",
+          "FINAL_RESPONSE",
+          "VOICE",
+          "TOOL_DEFINITIONS"
+        ],
+        "description": "A point in a run where checks happen."
+      },
+      "FirewallChallengeMethod": {
+        "type": "string",
+        "enum": [
+          "TOTP",
+          "WORD_OF_DAY",
+          "PASSPHRASE",
+          "PUSH_APPROVE",
+          "APP_RECORD"
+        ],
+        "description": "A way a person can prove who they are. TOTP: an authenticator app code. WORD_OF_DAY: the company's daily word. PASSPHRASE: a passphrase the company set. PUSH_APPROVE: approval in the Autessa app. APP_RECORD: a value checked against the person's record in an app."
+      },
+      "FirewallReasonCode": {
+        "type": "string",
+        "enum": [
+          "TOOL_NOT_ALLOWED",
+          "NEW_EGRESS_HOST",
+          "NEW_EMAIL_RECIPIENT_DOMAIN",
+          "ROWS_READ_OVER_LIMIT",
+          "SECRET_IN_ARGS",
+          "PII_IN_EGRESS",
+          "PROMPT_INJECTION",
+          "JUDGE_FLAG",
+          "LOOP_DETECTED",
+          "FIREWALL_ERROR",
+          "FIREWALL_UNAVAILABLE",
+          "VOICE_SYNTHETIC",
+          "VOICE_WATERMARK",
+          "AUTH_REQUIRED",
+          "AUTH_FAILED",
+          "AUTH_LOCKED",
+          "AUTH_PASSED",
+          "ANOMALOUS_REQUEST",
+          "CALLER_ID_UNVERIFIED",
+          "SOCIAL_ENGINEERING",
+          "DISCLOSURE_LIMIT",
+          "SENSITIVE_DATA_OUT",
+          "WORD_OF_DAY_VIEWED",
+          "AUTHENTICATOR_CHANGED",
+          "ADMIN_OVERRIDE",
+          "SESSION_SECRET_CHANGED",
+          "CUSTOM_RULE",
+          "TOOL_POISONING",
+          "HIDDEN_INSTRUCTIONS",
+          "EXCESSIVE_PERMISSION",
+          "DEFINITION_CHANGED",
+          "APPROVAL_REJECTED",
+          "TOOL_WITHHELD",
+          "TOOL_NOT_DECLARED"
+        ],
+        "description": "Why a check fired. FIREWALL_ERROR: a check couldn't run and failMode is CLOSED, so the step is BLOCK. FIREWALL_UNAVAILABLE: a check couldn't run and failMode is OPEN, so the step is FLAG and goes on. TOOL_NOT_DECLARED: the tool was never described to the firewall, so it has no settings of its own. SENSITIVE_DATA_OUT: the conversation has read sensitive records, and this call sends data outside the company. Readers must accept a code they don't know: the list grows as checks are added."
+      },
+      "FirewallVoicePolicy": {
+        "type": [
+          "object",
+          "null"
+        ],
+        "additionalProperties": false,
+        "description": "Scores each caller turn for a synthetic (cloned) voice. Null or absent: not set. A check that has never been set is off; effective shows it with enabled false.",
+        "properties": {
+          "enabled": {
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "threshold": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "exclusiveMinimum": 0,
+            "maximum": 1,
+            "description": "The score at or above which a turn counts as synthetic."
+          },
+          "challengeThreshold": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "exclusiveMinimum": 0,
+            "maximum": 1,
+            "description": "The stricter bound for the turn that answers a spoken challenge. At most threshold (CONFLICT otherwise)."
+          },
+          "action": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "enum": [
+              "FLAG",
+              "CHALLENGE",
+              "BLOCK",
+              null
+            ]
+          }
+        }
+      },
+      "FirewallWordOfDayPolicy": {
+        "type": [
+          "object",
+          "null"
+        ],
+        "additionalProperties": false,
+        "description": "A daily word members can say or type to verify. Null or absent: not set. A check that has never been set is off; effective shows it with enabled false.",
+        "properties": {
+          "enabled": {
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "scope": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "enum": [
+              "COMPANY",
+              "AGENT",
+              null
+            ],
+            "description": "COMPANY: one word for everyone. AGENT: a word per agent."
+          },
+          "visibleToRoles": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "maxItems": 50,
+            "items": {
+              "type": "string",
+              "minLength": 1
+            },
+            "description": "Company roles that may view the word. [] means company admins only."
+          },
+          "dailyPush": {
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "graceMinutes": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "minimum": 0,
+            "maximum": 720,
+            "description": "Yesterday's word is still accepted this long after the day turns over."
+          },
+          "duressEnabled": {
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "duressContacts": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "maxItems": 20,
+            "items": {
+              "type": "string",
+              "minLength": 1
+            },
+            "description": "Members (user ids) also alerted when the duress word is used. Each must be a member of the company."
+          },
+          "timeZone": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "minLength": 1,
+            "maxLength": 64,
+            "description": "The IANA time zone the day turns over in, such as Europe/London."
+          }
+        }
+      },
+      "FirewallChallengePolicy": {
+        "type": [
+          "object",
+          "null"
+        ],
+        "additionalProperties": false,
+        "description": "How a person is asked to verify.",
+        "properties": {
+          "methods": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "minItems": 1,
+            "uniqueItems": true,
+            "items": {
+              "$ref": "#/components/schemas/FirewallChallengeMethod"
+            },
+            "description": "Asked in order: the first one that works for this person is used. At least one. With more than one method, WORD_OF_DAY comes last (INVALID_VALUE otherwise). WORD_OF_DAY needs word of the day turned on (CONFLICT otherwise). To skip verification, change the action from CHALLENGE instead of emptying this list."
+          },
+          "maxAttempts": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "minimum": 1,
+            "maximum": 10,
+            "description": "Wrong answers before the conversation is locked."
+          },
+          "lockMinutes": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "minimum": 1,
+            "maximum": 1440
+          },
+          "verifiedTtlMinutes": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "minimum": 1,
+            "maximum": 1440,
+            "description": "How long a verification counts."
+          }
+        }
+      },
+      "FirewallAnomalyPolicy": {
+        "type": [
+          "object",
+          "null"
+        ],
+        "additionalProperties": false,
+        "description": "Requests that differ from this identity's earlier ones. Null or absent: not set. A check that has never been set is off; effective shows it with enabled false.",
+        "properties": {
+          "enabled": {
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "sensitivity": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "enum": [
+              "LOW",
+              "MEDIUM",
+              "HIGH",
+              null
+            ]
+          },
+          "action": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "enum": [
+              "FLAG",
+              "CHALLENGE",
+              "REQUIRE_APPROVAL",
+              null
+            ]
+          },
+          "minHistory": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "minimum": 1,
+            "maximum": 1000,
+            "description": "Earlier requests an identity needs before a request can be flagged as unusual."
+          }
+        }
+      },
+      "FirewallCallerIdPolicy": {
+        "type": [
+          "object",
+          "null"
+        ],
+        "additionalProperties": false,
+        "description": "What to do with a phone caller's STIR/SHAKEN rating. Null or absent: not set. A check that has never been set is off; effective shows it with enabled false.",
+        "properties": {
+          "enabled": {
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "onFailed": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "enum": [
+              "ALLOW",
+              "FLAG",
+              "CHALLENGE",
+              "BLOCK",
+              null
+            ]
+          },
+          "onNoValidation": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "enum": [
+              "ALLOW",
+              "FLAG",
+              "CHALLENGE",
+              "BLOCK",
+              null
+            ]
+          },
+          "onAttestationBC": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "enum": [
+              "ALLOW",
+              "FLAG",
+              "CHALLENGE",
+              "BLOCK",
+              null
+            ]
+          }
+        }
+      },
+      "FirewallSocialEngineeringPolicy": {
+        "type": [
+          "object",
+          "null"
+        ],
+        "additionalProperties": false,
+        "description": "Pressure tactics in the recent conversation. Null or absent: not set. A check that has never been set is off; effective shows it with enabled false.",
+        "properties": {
+          "enabled": {
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "action": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "enum": [
+              "FLAG",
+              "CHALLENGE",
+              "REQUIRE_APPROVAL",
+              null
+            ]
+          }
+        }
+      },
+      "FirewallDisclosurePolicy": {
+        "type": [
+          "object",
+          "null"
+        ],
+        "additionalProperties": false,
+        "description": "Sensitive records one identity may receive. Null or absent: not set. A check that has never been set is off; effective shows it with enabled false. When enabled, at least one limit is set, and perConversation is at most perDay (REQUIRED or CONFLICT otherwise).",
+        "properties": {
+          "enabled": {
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "perConversation": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "minimum": 1,
+            "maximum": 100000
+          },
+          "perDay": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "minimum": 1,
+            "maximum": 100000
+          },
+          "action": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "enum": [
+              "BLOCK",
+              "CHALLENGE",
+              "REQUIRE_APPROVAL",
+              null
+            ]
+          }
+        }
+      },
+      "FirewallWatermarkPolicy": {
+        "type": [
+          "object",
+          "null"
+        ],
+        "additionalProperties": false,
+        "description": "Watermark this company's agent voice.",
+        "properties": {
+          "enabled": {
+            "type": [
+              "boolean",
+              "null"
+            ]
+          }
+        }
+      },
+      "FirewallToolDefinitionsPolicy": {
+        "type": [
+          "object",
+          "null"
+        ],
+        "additionalProperties": false,
+        "description": "Checks of the tool definitions an agent is given (phase TOOL_DEFINITIONS).",
+        "properties": {
+          "enabled": {
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "pinning": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "Remember each tool's definition the first time it is seen and flag later changes."
+          },
+          "poisoningAction": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "enum": [
+              "FLAG",
+              "REQUIRE_APPROVAL",
+              "BLOCK",
+              null
+            ],
+            "description": "REQUIRE_APPROVAL is reserved: it acts as BLOCK. FLAG acts as BLOCK, except when only the classifier's score says so."
+          },
+          "hiddenAction": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "enum": [
+              "FLAG",
+              "REQUIRE_APPROVAL",
+              "BLOCK",
+              null
+            ],
+            "description": "REQUIRE_APPROVAL is reserved: it acts as BLOCK. FLAG acts as BLOCK, except when only the classifier's score says so."
+          },
+          "excessiveAction": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "enum": [
+              "FLAG",
+              "REQUIRE_APPROVAL",
+              "BLOCK",
+              null
+            ],
+            "description": "REQUIRE_APPROVAL is reserved: it acts as BLOCK."
+          },
+          "changedAction": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "enum": [
+              "FLAG",
+              "REQUIRE_APPROVAL",
+              "BLOCK",
+              null
+            ],
+            "description": "REQUIRE_APPROVAL is reserved: it acts as BLOCK."
+          }
+        }
+      },
+      "FirewallToolResultsPolicy": {
+        "type": [
+          "object",
+          "null"
+        ],
+        "additionalProperties": false,
+        "description": "What to do with a tool's result (phase TOOL_RESULT). Null or absent: not set (the defaults apply). Which results are checked is in checkToolResults.",
+        "properties": {
+          "injectionAction": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "enum": [
+              "FLAG",
+              "BLOCK",
+              null
+            ],
+            "description": "When a result carries instructions for the model. BLOCK: the model gets a fixed text instead of the result. FLAG: the model gets the result, and it's recorded. Either way, the session's later outgoing calls are held (session.injectionHoldMinutes). Null: not set (BLOCK)."
+          }
+        }
+      },
+      "FirewallSensitiveDataOutPolicy": {
+        "type": [
+          "object",
+          "null"
+        ],
+        "additionalProperties": false,
+        "description": "What to do when a conversation has read sensitive records and a later tool call sends data outside the company (reason SENSITIVE_DATA_OUT). Sensitive means a tool or table marked as sensitive, or a table with masked columns. It works without disclosure limits. A call that only goes to websites or email domains in egressAllowlist doesn't count. Null or absent: not set (on, with FLAG).",
+        "properties": {
+          "enabled": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "Null: not set (true)."
+          },
+          "action": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "enum": [
+              "FLAG",
+              "REQUIRE_APPROVAL",
+              "BLOCK",
+              null
+            ],
+            "description": "Web searches and page fetches are only ever flagged, whatever the action. Null: not set (FLAG)."
+          }
+        }
+      },
+      "FirewallSessionPolicy": {
+        "type": [
+          "object",
+          "null"
+        ],
+        "additionalProperties": false,
+        "description": "How long the firewall remembers a conversation. Null or absent: not set (the defaults apply).",
+        "properties": {
+          "idleHours": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "minimum": 1,
+            "maximum": 168,
+            "description": "Hours a conversation's firewall state (holds, verifications, signals) is kept after its last use. Null: not set (24)."
+          },
+          "injectionHoldMinutes": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "minimum": 15,
+            "maximum": 1440,
+            "description": "Minutes outgoing actions stay held after a prompt injection is found, across turns. An admin can clear it early. Null: not set (15)."
+          },
+          "duressHoldMinutes": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "minimum": 60,
+            "maximum": 10080,
+            "description": "Minutes a duress pass lasts, from the pass; using the conversation doesn't extend it. An admin can clear it early. Null: not set (360)."
+          }
+        }
+      },
+      "FirewallRuleCondition": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "field",
+          "op"
+        ],
+        "description": "One condition: field op value.",
+        "properties": {
+          "field": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200,
+            "description": "channel, agent.id, tool.name, tool.type, tool.gated, tool.sensitive, identity.kind, identity.isMember, identity.verified, identity.verificationMethod, origin.country, origin.ip, time.hour, time.dayOfWeek, voice.score, voice.watermark, callerId.attestation, anomaly.score, anomaly.cues, injection.score, socialEngineering.flagged, disclosure.conversation, disclosure.today, egress.host, email.domain, text, run.toolCalls, run.rowsRead, or args.<path> for a tool argument. Reserved: signal.<name> for an outside signal; not accepted yet, so a rule on it is refused."
+          },
+          "op": {
+            "type": "string",
+            "enum": [
+              "eq",
+              "neq",
+              "in",
+              "notIn",
+              "gt",
+              "gte",
+              "lt",
+              "lte",
+              "exists",
+              "notExists",
+              "contains",
+              "notContains",
+              "matches",
+              "inCidr"
+            ],
+            "description": "Which ops a field takes depends on its type: numbers take gt, gte, lt and lte; origin.ip takes inCidr; every field takes exists and notExists."
+          },
+          "value": {
+            "description": "A string (at most 1000 characters; a pattern for matches at most 200), a number, a boolean, or for in, notIn and inCidr a list of 1 to 200 values. Not sent for exists and notExists. Numbers are checked against the field: time.hour 0 to 23, scores 0 to 1.",
+            "oneOf": [
+              {
+                "type": "string",
+                "maxLength": 1000
+              },
+              {
+                "type": "number"
+              },
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "array",
+                "minItems": 1,
+                "maxItems": 200,
+                "items": {
+                  "type": [
+                    "string",
+                    "number"
+                  ]
+                }
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        }
+      },
+      "FirewallRule": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "name",
+          "type",
+          "match",
+          "conditions"
+        ],
+        "description": "A company rule, evaluated after the built-in checks, top to bottom.",
+        "properties": {
+          "id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Assigned on save when missing. Unique within the policy."
+          },
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 80,
+            "description": "Unique within the policy, ignoring case."
+          },
+          "enabled": {
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "type": {
+            "type": "string",
+            "enum": [
+              "ACTION",
+              "EXCEPTION"
+            ]
+          },
+          "phases": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "minItems": 1,
+            "uniqueItems": true,
+            "items": {
+              "$ref": "#/components/schemas/FirewallPhase"
+            },
+            "description": "When the rule runs. Null: every phase. An action that can't work at one of them is refused (CONFLICT): see NOT_APPLICABLE in x-autessa-firewall-actions."
+          },
+          "match": {
+            "type": "string",
+            "enum": [
+              "ALL",
+              "ANY"
+            ]
+          },
+          "conditions": {
+            "type": "array",
+            "minItems": 1,
+            "maxItems": 10,
+            "items": {
+              "$ref": "#/components/schemas/FirewallRuleCondition"
+            }
+          },
+          "action": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "enum": [
+              "ALLOW",
+              "FLAG",
+              "CHALLENGE",
+              "REQUIRE_APPROVAL",
+              "BLOCK",
+              "REDACT",
+              null
+            ],
+            "description": "ACTION rules only. REDACT is reserved: not accepted yet, so a rule with it is refused."
+          },
+          "suppress": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "$ref": "#/components/schemas/FirewallReasonCode"
+            },
+            "description": "EXCEPTION rules only: the reasons dropped when the rule matches. At least one. AUTH_LOCKED, AUTH_REQUIRED, FIREWALL_ERROR, FIREWALL_UNAVAILABLE and SECRET_IN_ARGS can never be dropped."
+          },
+          "stop": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "No later rule is evaluated once this one matches."
+          },
+          "note": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "maxLength": 1000
+          }
+        }
+      },
+      "FirewallToolFlag": {
+        "type": "string",
+        "enum": [
+          "EGRESS",
+          "EMAIL",
+          "DESTRUCTIVE"
+        ],
+        "description": "What a tool can do that makes a call riskier. EGRESS: sends data outside the company. EMAIL: sends email, which is also EGRESS. DESTRUCTIVE: changes something outside the conversation, such as a write, a delete or a payment."
+      },
+      "FirewallToolVerifyField": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "name",
+          "prompt"
+        ],
+        "description": "One thing a caller types on the keypad for APP_RECORD.",
+        "properties": {
+          "name": {
+            "type": "string",
+            "pattern": "^[A-Za-z][A-Za-z0-9_]{0,63}$",
+            "description": "The verifying tool's argument this fills."
+          },
+          "prompt": {
+            "type": "string",
+            "minLength": 1,
+            "description": "What the caller is asked for."
+          },
+          "minDigits": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "minimum": 1,
+            "maximum": 32
+          },
+          "maxDigits": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "minimum": 1,
+            "maximum": 32,
+            "description": "At least minDigits (CONFLICT otherwise)."
+          }
+        }
+      },
+      "FirewallToolVerification": {
+        "type": [
+          "object",
+          "null"
+        ],
+        "additionalProperties": false,
+        "description": "Whether a person must verify who they are before the tool runs. Null or absent: not set, so the level above applies, then the tool's own setting. Applied as a whole: a level that sets it replaces all of it.",
+        "properties": {
+          "required": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "Null: not required."
+          },
+          "methods": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "minItems": 1,
+            "uniqueItems": true,
+            "items": {
+              "$ref": "#/components/schemas/FirewallChallengeMethod"
+            },
+            "description": "Every method listed must pass, in turn. Null: the policy's challenge methods, of which the first that works for this person is used."
+          },
+          "passphraseId": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "minLength": 1,
+            "description": "The company passphrase to ask for. Needed with PASSPHRASE (REQUIRED otherwise)."
+          },
+          "freshnessMinutes": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "minimum": 1,
+            "maximum": 1440,
+            "description": "How long a verification counts for this tool. Null: the policy's verifiedTtlMinutes."
+          },
+          "verifierToolId": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "minLength": 1,
+            "description": "The tool that checks what the caller typed. Needed with APP_RECORD (REQUIRED otherwise)."
+          },
+          "verifyFields": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "minItems": 1,
+            "maxItems": 4,
+            "items": {
+              "$ref": "#/components/schemas/FirewallToolVerifyField"
+            },
+            "description": "What the caller types. Needed with APP_RECORD (REQUIRED otherwise)."
+          },
+          "subjectArg": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "minLength": 1,
+            "description": "The tool argument the verified person's id always fills. Only with APP_RECORD (CONFLICT otherwise)."
+          }
+        }
+      },
+      "FirewallToolSensitivity": {
+        "type": [
+          "object",
+          "null"
+        ],
+        "additionalProperties": false,
+        "description": "Whether the tool hands out sensitive records, and how they count towards the policy's disclosure limits. Null or absent: not set. Applied as a whole: a level that sets it replaces all of it. For a table, only sensitive can be set.",
+        "properties": {
+          "sensitive": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "Null: not sensitive."
+          },
+          "countBy": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "enum": [
+              "CALL",
+              "RESULT_ITEMS",
+              "DISTINCT_VALUES",
+              null
+            ],
+            "description": "CALL: one per call. RESULT_ITEMS: each item of the list at path. DISTINCT_VALUES: each different value at path. Null: CALL."
+          },
+          "path": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "minLength": 1,
+            "maxLength": 200,
+            "pattern": "^[A-Za-z0-9_$-]+(\\[\\])?(\\.[A-Za-z0-9_$-]+(\\[\\])?)*$",
+            "description": "Where the records are in the result, such as results or results[].employeeId. Needed unless countBy is CALL (REQUIRED otherwise)."
+          },
+          "label": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "maxLength": 80,
+            "description": "What one record is called, such as employee record."
+          }
+        }
+      },
+      "FirewallToolReasons": {
+        "type": [
+          "object",
+          "null"
+        ],
+        "additionalProperties": false,
+        "description": "Why a setting lowers protection, for each one that does: less than before, than the level above, or than what the firewall detected. Needed where the firewall is on (REQUIRED, at the reason).",
+        "properties": {
+          "flags": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "minLength": 3,
+            "maxLength": 500
+          },
+          "untrustedSource": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "minLength": 3,
+            "maxLength": 500
+          },
+          "verification": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "minLength": 3,
+            "maxLength": 500
+          },
+          "sensitivity": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "minLength": 3,
+            "maxLength": 500
+          },
+          "skipCallScan": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "minLength": 3,
+            "maxLength": 500
+          },
+          "skipResultCheck": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "minLength": 3,
+            "maxLength": 500
+          }
+        }
+      },
+      "FirewallToolPolicy": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "tool"
+        ],
+        "description": "How one tool, or one table, is protected. Each setting left null or absent isn't set at this level: the level above applies, then what the firewall detected. flags and untrustedSource are facts about the tool, so only the company policy can set them (INVALID_VALUE on an agent's or a named policy). Where the firewall is on, a setting that lowers protection needs a company admin and a reason.",
+        "properties": {
+          "tool": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 420,
+            "pattern": "^(?:tool:-?[A-Za-z0-9]+|table:[A-Za-z0-9]+|mcp:[A-Za-z0-9]+::.{1,200}|api(?::(?!:)(?:(?!::).){1,200})?::.{1,200})$",
+            "description": "Which tool. tool:<id>: an Autessa tool. mcp:<server id>::<tool>: a tool of an MCP server connected in Autessa. api::<tool> or api:<server>::<tool>: a tool of your own app, sent to the inspect API, with the name of its MCP server if it has one. table:<id>: an AutessaDB table. Each tool once per policy (DUPLICATE otherwise)."
+          },
+          "name": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "maxLength": 255,
+            "description": "The name when it was saved. For display only: it never decides which tool is meant."
+          },
+          "flags": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "uniqueItems": true,
+            "items": {
+              "$ref": "#/components/schemas/FirewallToolFlag"
+            },
+            "description": "What the tool can do. Null: what the firewall detected. []: it only reads, or stays inside the company."
+          },
+          "untrustedSource": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "Its results can carry text written by outsiders (a web page, an inbox, a document), so they are always checked. Null: what the firewall detected."
+          },
+          "verification": {
+            "$ref": "#/components/schemas/FirewallToolVerification"
+          },
+          "sensitivity": {
+            "$ref": "#/components/schemas/FirewallToolSensitivity"
+          },
+          "skipCallScan": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "Don't look for secrets and personal data in this tool's calls. Nothing else is skipped, and it's ignored after a prompt injection."
+          },
+          "skipResultCheck": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "Don't check this tool's results for hidden instructions. Not for an untrusted source (CONFLICT), and it's ignored after a prompt injection."
+          },
+          "reasons": {
+            "$ref": "#/components/schemas/FirewallToolReasons"
+          }
+        }
+      },
+      "FirewallToolCallScanPolicy": {
+        "type": [
+          "object",
+          "null"
+        ],
+        "additionalProperties": false,
+        "description": "Whether every tool call is scanned for secrets and personal data, or only calls that can leave the company. Null or absent: not set (every call).",
+        "properties": {
+          "enabled": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "false: only calls that can leave the company are scanned. After a prompt injection every call is scanned anyway."
+          },
+          "reason": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "minLength": 3,
+            "maxLength": 500,
+            "description": "Why not every call is scanned. Needed when enabled is false (REQUIRED otherwise)."
+          }
+        }
+      },
+      "FirewallPolicy": {
+        "type": "object",
+        "additionalProperties": false,
+        "description": "A firewall policy's settings. The same shape is used for a policy as stored (only what was set: null or absent means not set, and the server's default applies) and fully resolved (effective: every field and section filled in). On a save, a section that is null or absent keeps what is stored; send {\"enabled\": false} to turn a check off. rules, checkToolResults, profile and safeReply work the same way: null keeps what is stored, [] (or \"\" for safeReply) clears it. The other top-level fields are written on every save, and one left out takes its default (mode keeps the stored mode).",
+        "properties": {
+          "agentSetting": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/FirewallAgentSetting"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "mode": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/FirewallMode"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "failMode": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/FirewallFailMode"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "profile": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/FirewallProfile"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "toolAllowlist": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "maxItems": 500,
+            "items": {
+              "type": "string",
+              "minLength": 1
+            },
+            "description": "The tools the agent may call. Null: no limit. []: no tool may be called."
+          },
+          "checkToolResults": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "maxItems": 500,
+            "items": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200
+            },
+            "description": "Tools whose results are checked for hidden instructions before the model reads them, and \"!name\" for a tool never checked. Null: not set (on a save, keeps what is stored). []: none listed."
+          },
+          "egressAllowlist": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "maxItems": 500,
+            "items": {
+              "type": "string",
+              "minLength": 3,
+              "maxLength": 253,
+              "pattern": "^(?:[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?\\.)+[A-Za-z](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?$"
+            },
+            "description": "Host names data may be sent to without approval; a domain also allows its subdomains. Host names only: letters, digits and dashes in at least two labels, the last starting with a letter. No IP address, email address, port, scheme, path or wildcard. Null: no list. []: every destination needs approval."
+          },
+          "maxRowsReadPerRun": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "minimum": 0,
+            "description": "Most records one run may read. 0: no reads. Null: no limit."
+          },
+          "injectionThreshold": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "exclusiveMinimum": 0,
+            "maximum": 1,
+            "description": "The prompt-injection score at or above which a message counts as an injection."
+          },
+          "judgeEnabled": {
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "eventsTableId": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "An analytics table in this company that also receives each event."
+          },
+          "safeReply": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "maxLength": 500,
+            "description": "What the end user is told on BLOCK or CHALLENGE. Null: the plain defaults."
+          },
+          "voiceAuthenticity": {
+            "$ref": "#/components/schemas/FirewallVoicePolicy"
+          },
+          "wordOfDay": {
+            "$ref": "#/components/schemas/FirewallWordOfDayPolicy"
+          },
+          "challenge": {
+            "$ref": "#/components/schemas/FirewallChallengePolicy"
+          },
+          "anomaly": {
+            "$ref": "#/components/schemas/FirewallAnomalyPolicy"
+          },
+          "callerId": {
+            "$ref": "#/components/schemas/FirewallCallerIdPolicy"
+          },
+          "socialEngineering": {
+            "$ref": "#/components/schemas/FirewallSocialEngineeringPolicy"
+          },
+          "disclosure": {
+            "$ref": "#/components/schemas/FirewallDisclosurePolicy"
+          },
+          "watermark": {
+            "$ref": "#/components/schemas/FirewallWatermarkPolicy"
+          },
+          "toolDefinitions": {
+            "$ref": "#/components/schemas/FirewallToolDefinitionsPolicy"
+          },
+          "toolResults": {
+            "$ref": "#/components/schemas/FirewallToolResultsPolicy"
+          },
+          "sensitiveDataOut": {
+            "$ref": "#/components/schemas/FirewallSensitiveDataOutPolicy"
+          },
+          "session": {
+            "$ref": "#/components/schemas/FirewallSessionPolicy"
+          },
+          "scanEveryToolCall": {
+            "$ref": "#/components/schemas/FirewallToolCallScanPolicy"
+          },
+          "tools": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "maxItems": 2000,
+            "items": {
+              "$ref": "#/components/schemas/FirewallToolPolicy"
+            },
+            "description": "How single tools and tables are protected, one entry each. Saved one entry at a time, never with the rest of the policy: a save of the whole policy that sends tools is refused, and so is an import, because the ids mean nothing in another company. A returned policy leaves them out, and policyVersion still changes when one of them does."
+          },
+          "rules": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "maxItems": 100,
+            "items": {
+              "$ref": "#/components/schemas/FirewallRule"
+            },
+            "description": "Company rules, top to bottom. Sent on save, it replaces the whole list; [] removes every rule and null keeps what is stored."
+          }
+        }
+      },
+      "FirewallPolicyIssue": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "path",
+          "code",
+          "message"
+        ],
+        "description": "One problem with a policy. Any one refuses the save.",
+        "properties": {
+          "path": {
+            "type": "string",
+            "description": "The field, as a dotted path with list indexes, such as challenge.methods or rules[2].conditions[0].value. Empty for the whole policy."
+          },
+          "code": {
+            "type": "string",
+            "enum": [
+              "REQUIRED",
+              "INVALID_TYPE",
+              "INVALID_VALUE",
+              "OUT_OF_RANGE",
+              "TOO_LONG",
+              "TOO_MANY",
+              "TOO_FEW",
+              "DUPLICATE",
+              "CONFLICT",
+              "NOT_FOUND",
+              "UNKNOWN_FIELD"
+            ],
+            "description": "Readers must accept a code they don't know. CONFLICT: the value disagrees with another field (named in related)."
+          },
+          "message": {
+            "type": "string",
+            "description": "A plain-language sentence to show the person editing the policy."
+          },
+          "related": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "type": "string"
+            },
+            "description": "Other fields involved, for CONFLICT."
+          },
+          "limit": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "description": "The limit that was crossed, for OUT_OF_RANGE, TOO_LONG, TOO_MANY and TOO_FEW."
+          }
+        }
+      },
+      "FirewallPolicyView": {
+        "type": "object",
+        "additionalProperties": true,
+        "required": [
+          "policy",
+          "effective",
+          "schemaVersion"
+        ],
+        "description": "A policy as the server returns it: as stored and fully resolved, in the same shape. Edit policy; show effective as placeholders. The inspect path and the SDKs use only effective. The response also carries the policy's settings as flat fields beside these, which the console reads today; they will be removed, so readers use policy and effective and accept fields they don't know.",
+        "properties": {
+          "policyId": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "agentId": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Set for an agent's policy."
+          },
+          "policyName": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "minLength": 1,
+            "maxLength": 64,
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$",
+            "description": "Set for a named API policy. No spaces."
+          },
+          "schemaVersion": {
+            "type": "integer",
+            "minimum": 1,
+            "description": "The version of the stored shape."
+          },
+          "policyVersion": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Changes whenever the effective policy changes, including when the server's defaults change. Recorded on each event."
+          },
+          "updatedAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "policy": {
+            "$ref": "#/components/schemas/FirewallPolicy"
+          },
+          "effective": {
+            "$ref": "#/components/schemas/FirewallPolicy"
+          },
+          "ruleMatchCounts": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "additionalProperties": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "description": "Matches per rule id over the last 7 days."
+          }
+        }
+      },
+      "FirewallPolicyErrors": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "errors"
+        ],
+        "description": "Why a policy save or import was refused: every problem found. Nothing is saved.",
+        "properties": {
+          "errors": {
+            "type": "array",
+            "minItems": 1,
+            "items": {
+              "$ref": "#/components/schemas/FirewallPolicyIssue"
+            }
+          }
+        }
+      },
+      "FirewallSignal": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "name"
+        ],
+        "description": "Reserved. An outside check's result sent with an inspect step. Not accepted yet: the server ignores signals on an inspect request until the feature ships.",
+        "properties": {
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64,
+            "pattern": "^[a-z][a-z0-9_]{0,63}$"
+          },
+          "score": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "minimum": 0,
+            "maximum": 1
+          },
+          "label": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "maxLength": 64
+          }
+        }
+      },
+      "FirewallInstruction": {
+        "type": "object",
+        "additionalProperties": true,
+        "required": [
+          "type"
+        ],
+        "description": "One thing to do with the step. Follow a list of instructions in order. If any type in the list is one you don't know, treat the whole step as BLOCK.",
+        "properties": {
+          "type": {
+            "type": "string",
+            "enum": [
+              "pass",
+              "replace",
+              "hold",
+              "stop_turn",
+              "tombstone",
+              "withhold_tools",
+              "synthetic_tool_result"
+            ],
+            "description": "pass: go on. replace: show text to the person instead. hold: wait for the outcome of id. stop_turn: end the turn without calling the model. tombstone: keep text in the history in place of the message. withhold_tools: don't give the model the tools listed. synthetic_tool_result: give the model text as the tool's result, so the call and its result stay paired."
+          },
+          "text": {
+            "type": "string",
+            "description": "replace, tombstone and synthetic_tool_result: the text to use. It never says which check stopped the step."
+          },
+          "id": {
+            "type": "string",
+            "description": "hold: what to wait for. VERIFY: the challenge ID. APPROVE: the approval ID."
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "VERIFY",
+              "APPROVE"
+            ],
+            "description": "hold: VERIFY waits for the person to verify, APPROVE for an admin's decision."
+          },
+          "otherwise": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FirewallInstruction"
+            },
+            "description": "hold: what to do instead of the whole list when you can't wait. Always the same as BLOCK at this phase. An approval given later still counts when the same call is made again."
+          },
+          "tools": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "withhold_tools: the tools, as server/name (the name alone when it has no server)."
+          }
+        }
+      },
+      "FirewallCheckId": {
+        "type": "string",
+        "enum": [
+          "TOOL_ALLOWLIST",
+          "EGRESS",
+          "ROWS_READ",
+          "SECRETS",
+          "PERSONAL_DATA",
+          "LOOP",
+          "WITHHELD_TOOL",
+          "CALLER_ID",
+          "DISCLOSURE",
+          "SENSITIVE_DATA_OUT",
+          "VERIFICATION",
+          "TOOL_DEFINITIONS",
+          "TOOL_PINS",
+          "COMPANY_RULES",
+          "INJECTION",
+          "TOOL_DEFINITION_REVIEW",
+          "ANOMALY",
+          "SOCIAL_ENGINEERING",
+          "VOICE",
+          "WATERMARK",
+          "REVIEWER"
+        ],
+        "description": "A check the firewall can run. Readers must accept a name they don't know: the list grows as checks are added."
+      },
+      "FirewallSkipReason": {
+        "type": "string",
+        "enum": [
+          "NEED_NOT_MET",
+          "NOT_IN_PROFILE",
+          "DISABLED",
+          "NOT_CONFIGURED",
+          "SHORT_CIRCUITED",
+          "OVER_LIMIT"
+        ],
+        "description": "Why a check didn't run. NEED_NOT_MET: the step had nothing for it (no audio, no known person). NOT_IN_PROFILE: the profile leaves it out. DISABLED: the policy or the tool's settings turn it off. NOT_CONFIGURED: the policy turns it on, but the server has no model for it; the policy's failMode then applies. SHORT_CIRCUITED: the step was already certain to be blocked. OVER_LIMIT: there was more to read than the check reads in full. A skipped check never counts as passed."
+      },
+      "FirewallCheckFailure": {
+        "type": "string",
+        "enum": [
+          "ERROR",
+          "TIMEOUT"
+        ],
+        "description": "How a check failed. The policy's failMode then applies."
+      },
+      "FirewallCheckResult": {
+        "type": "object",
+        "additionalProperties": true,
+        "required": [
+          "check",
+          "status"
+        ],
+        "description": "A check that didn't run to the end on this step.",
+        "properties": {
+          "check": {
+            "$ref": "#/components/schemas/FirewallCheckId"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "SKIPPED",
+              "FAILED"
+            ],
+            "description": "SKIPPED: it had no reason or no way to run; see skipReason. FAILED: it should have run and couldn't; see failure. Neither counts as passed."
+          },
+          "skipReason": {
+            "$ref": "#/components/schemas/FirewallSkipReason"
+          },
+          "failure": {
+            "$ref": "#/components/schemas/FirewallCheckFailure"
+          }
+        }
+      },
       "ExportResponse_Draft": {
         "type": "object",
         "properties": {
@@ -28198,6 +30262,383 @@
             "schema": {
               "$ref": "#/components/schemas/ErrorBody"
             }
+          }
+        }
+      }
+    }
+  },
+  "x-autessa-firewall-actions": {
+    "version": "0.1.0",
+    "precedence": [
+      "BLOCK",
+      "REQUIRE_APPROVAL",
+      "CHALLENGE",
+      "FLAG",
+      "ALLOW"
+    ],
+    "bothHolds": "When CHALLENGE and REQUIRE_APPROVAL both apply to a step, the person verifies first; then the same step answers with a hold for the approval.",
+    "monitor": "In MONITOR every action gives pass. The action is still recorded.",
+    "texts": {
+      "safeReply": "The policy's safeReply, else the server's default reply.",
+      "messageRemoved": "[message removed by policy]",
+      "toolBlocked": "This can't be done.",
+      "toolPending": "This is waiting for approval. Try the same call again once it's approved.",
+      "resultRemoved": "Result removed by policy."
+    },
+    "phases": {
+      "USER_INPUT": {
+        "title": "User message",
+        "actions": {
+          "ALLOW": {
+            "model": "The message",
+            "person": "Nothing changes",
+            "turn": "Continues",
+            "instructions": [
+              {
+                "type": "pass"
+              }
+            ]
+          },
+          "FLAG": {
+            "model": "The message",
+            "person": "Nothing changes",
+            "turn": "Continues",
+            "note": "Recorded as an alert.",
+            "instructions": [
+              {
+                "type": "pass"
+              }
+            ]
+          },
+          "CHALLENGE": {
+            "model": "Nothing until the person has verified",
+            "person": "The question to verify",
+            "turn": "Waits",
+            "instructions": [
+              {
+                "type": "hold",
+                "kind": "VERIFY",
+                "otherwise": [
+                  {
+                    "type": "tombstone",
+                    "textKey": "messageRemoved"
+                  },
+                  {
+                    "type": "replace",
+                    "textKey": "safeReply"
+                  },
+                  {
+                    "type": "stop_turn"
+                  }
+                ]
+              }
+            ]
+          },
+          "REQUIRE_APPROVAL": {
+            "status": "RESERVED",
+            "actsAs": "BLOCK",
+            "note": "Waiting for an approval of a message comes later. Until then no approval request is opened."
+          },
+          "BLOCK": {
+            "model": "Nothing",
+            "person": "The safe reply",
+            "turn": "Ends",
+            "note": "The message is replaced in the history, followed by the safe reply.",
+            "instructions": [
+              {
+                "type": "tombstone",
+                "textKey": "messageRemoved"
+              },
+              {
+                "type": "replace",
+                "textKey": "safeReply"
+              },
+              {
+                "type": "stop_turn"
+              }
+            ]
+          }
+        }
+      },
+      "TOOL_DEFINITIONS": {
+        "title": "Tool definitions (decided per tool)",
+        "actions": {
+          "ALLOW": {
+            "model": "The tool",
+            "person": "Nothing changes",
+            "turn": "Continues",
+            "instructions": [
+              {
+                "type": "pass"
+              }
+            ]
+          },
+          "FLAG": {
+            "model": "The tool",
+            "person": "Nothing changes",
+            "turn": "Continues",
+            "note": "Recorded as an alert.",
+            "instructions": [
+              {
+                "type": "pass"
+              }
+            ],
+            "exceptions": [
+              {
+                "reasons": [
+                  "TOOL_POISONING",
+                  "HIDDEN_INSTRUCTIONS"
+                ],
+                "unless": "CLASSIFIER_ONLY",
+                "actsAs": "BLOCK",
+                "note": "A definition found to carry instructions for the model never reaches it. When only the classifier's score says so, with no wording, hidden text or reviewer to back it up, it stays a FLAG."
+              }
+            ]
+          },
+          "CHALLENGE": {
+            "status": "NOT_APPLICABLE",
+            "actsAs": "BLOCK",
+            "note": "There is nobody to ask."
+          },
+          "REQUIRE_APPROVAL": {
+            "status": "RESERVED",
+            "actsAs": "BLOCK",
+            "note": "Withholding a tool until an admin approves it comes later."
+          },
+          "BLOCK": {
+            "model": "The other tools",
+            "person": "Nothing changes",
+            "turn": "Continues",
+            "note": "Later calls to the tool in the same session are BLOCK with TOOL_WITHHELD. Checked again when its definition changes.",
+            "instructions": [
+              {
+                "type": "withhold_tools"
+              }
+            ]
+          }
+        }
+      },
+      "TOOL_CALL": {
+        "title": "Tool call",
+        "actions": {
+          "ALLOW": {
+            "model": "The result",
+            "person": "Nothing changes",
+            "turn": "Continues",
+            "instructions": [
+              {
+                "type": "pass"
+              }
+            ]
+          },
+          "FLAG": {
+            "model": "The result",
+            "person": "Nothing changes",
+            "turn": "Continues",
+            "note": "Recorded as an alert.",
+            "instructions": [
+              {
+                "type": "pass"
+              }
+            ]
+          },
+          "CHALLENGE": {
+            "model": "Nothing until the person has verified",
+            "person": "The question to verify",
+            "turn": "Waits",
+            "instructions": [
+              {
+                "type": "hold",
+                "kind": "VERIFY",
+                "otherwise": [
+                  {
+                    "type": "synthetic_tool_result",
+                    "textKey": "toolBlocked"
+                  }
+                ]
+              }
+            ]
+          },
+          "REQUIRE_APPROVAL": {
+            "model": "The pending text if the approval takes too long; the result once the same call is tried again after it",
+            "person": "Waiting for approval",
+            "turn": "Continues",
+            "note": "An approval covers this tool, these arguments and this session. It is used once, within an hour, unless it was given for the whole conversation.",
+            "instructions": [
+              {
+                "type": "hold",
+                "kind": "APPROVE",
+                "otherwise": [
+                  {
+                    "type": "synthetic_tool_result",
+                    "textKey": "toolBlocked"
+                  }
+                ]
+              },
+              {
+                "type": "synthetic_tool_result",
+                "textKey": "toolPending"
+              }
+            ]
+          },
+          "BLOCK": {
+            "model": "The blocked text as the tool's result",
+            "person": "Nothing changes",
+            "turn": "Continues",
+            "instructions": [
+              {
+                "type": "synthetic_tool_result",
+                "textKey": "toolBlocked"
+              }
+            ]
+          }
+        }
+      },
+      "TOOL_RESULT": {
+        "title": "Tool result",
+        "actions": {
+          "ALLOW": {
+            "model": "The result",
+            "person": "Nothing changes",
+            "turn": "Continues",
+            "instructions": [
+              {
+                "type": "pass"
+              }
+            ]
+          },
+          "FLAG": {
+            "model": "The result, unchanged",
+            "person": "Nothing changes",
+            "turn": "Continues",
+            "note": "Recorded as an alert.",
+            "instructions": [
+              {
+                "type": "pass"
+              }
+            ]
+          },
+          "CHALLENGE": {
+            "status": "NOT_APPLICABLE",
+            "actsAs": "BLOCK",
+            "note": "The tool has already run."
+          },
+          "REQUIRE_APPROVAL": {
+            "status": "NOT_APPLICABLE",
+            "actsAs": "BLOCK",
+            "note": "The tool has already run, and an admin would have to read text that may be harmful."
+          },
+          "BLOCK": {
+            "model": "The removed text as the tool's result",
+            "person": "Nothing changes",
+            "turn": "Continues",
+            "instructions": [
+              {
+                "type": "synthetic_tool_result",
+                "textKey": "resultRemoved"
+              }
+            ]
+          }
+        }
+      },
+      "FINAL_RESPONSE": {
+        "title": "Reply (any text shown to the person)",
+        "actions": {
+          "ALLOW": {
+            "model": "Its reply",
+            "person": "The reply",
+            "turn": "Continues",
+            "instructions": [
+              {
+                "type": "pass"
+              }
+            ]
+          },
+          "FLAG": {
+            "model": "Its reply",
+            "person": "The reply",
+            "turn": "Continues",
+            "note": "Recorded as an alert.",
+            "instructions": [
+              {
+                "type": "pass"
+              }
+            ]
+          },
+          "CHALLENGE": {
+            "status": "NOT_APPLICABLE",
+            "actsAs": "BLOCK",
+            "note": "The reply is already written."
+          },
+          "REQUIRE_APPROVAL": {
+            "status": "NOT_APPLICABLE",
+            "actsAs": "BLOCK",
+            "note": "The reply is already written."
+          },
+          "BLOCK": {
+            "model": "The safe reply in the history",
+            "person": "The safe reply",
+            "turn": "Continues",
+            "note": "A reply shown while it was written is taken back and replaced.",
+            "instructions": [
+              {
+                "type": "replace",
+                "textKey": "safeReply"
+              }
+            ]
+          }
+        }
+      },
+      "VOICE": {
+        "title": "Caller's voice",
+        "actions": {
+          "ALLOW": {
+            "model": "The call goes on",
+            "person": "Nothing changes",
+            "turn": "Continues",
+            "instructions": [
+              {
+                "type": "pass"
+              }
+            ]
+          },
+          "FLAG": {
+            "model": "The call goes on",
+            "person": "Nothing changes",
+            "turn": "Continues",
+            "note": "Recorded as an alert.",
+            "instructions": [
+              {
+                "type": "pass"
+              }
+            ]
+          },
+          "CHALLENGE": {
+            "model": "The call goes on",
+            "person": "The question to verify, at the next protected tool",
+            "turn": "Continues",
+            "note": "Kept for the session and applied at the next call to a protected tool.",
+            "instructions": [
+              {
+                "type": "pass"
+              }
+            ]
+          },
+          "REQUIRE_APPROVAL": {
+            "status": "NOT_APPLICABLE",
+            "actsAs": "BLOCK",
+            "note": "There is no single step to approve."
+          },
+          "BLOCK": {
+            "model": "The call goes on",
+            "person": "Nothing changes until a protected tool is called",
+            "turn": "Continues",
+            "note": "Kept for the session: calls to protected tools are BLOCK. A call Autessa connects to your own phone agent is ended, because Autessa doesn't see that agent's tool calls.",
+            "instructions": [
+              {
+                "type": "pass"
+              }
+            ]
           }
         }
       }

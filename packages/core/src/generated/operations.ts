@@ -167,6 +167,8 @@ export const OPERATIONS: readonly OperationInfo[] = [
   { operationId: 'regenerateBatch', method: 'POST', path: '/clients/synthetic-data/jobs/{jobId}/regenerate-batch' },
   { operationId: 'proposeSchema', method: 'POST', path: '/clients/synthetic-data/schema/propose' },
   { operationId: 'modelTurn', method: 'POST', path: '/clients/agents/model-turn' },
+  { operationId: 'clearFirewallSession', method: 'POST', path: '/agent-firewall/sessions/clear' },
+  { operationId: 'startSession', method: 'POST', path: '/clients/aaf/session/start' },
   { operationId: 'agentCardsList', method: 'POST', path: '/clients/cards/cards' },
   { operationId: 'agentCardsBalance', method: 'POST', path: '/clients/cards/balance' },
   { operationId: 'agentCardsCreateIntent', method: 'POST', path: '/clients/cards/intents' },

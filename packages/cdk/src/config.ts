@@ -408,3 +408,49 @@ export function resolveVariables(manifest: ManifestV2, values: Record<string, st
     });
   }) as ManifestV2;
 }
+
+export const LISTING_FILES = ['autessa.listing.yaml', 'autessa.listing.yml'];
+
+/** How a published version is released: a private draft, shown to the company, or submitted for review. */
+export type ListingRelease = 'draft' | 'company' | 'review';
+
+/** autessa.listing.yaml: the Marketplace listing a stage is published as (`autessa-cdk publish`). */
+export interface ListingFile {
+  /** The listing's slug: the listing is created the first time, then gets a new version each publish. */
+  slug: string;
+  name?: string;
+  description?: string;
+  longDescription?: string;
+  tags?: string[];
+  /** Cover image: a full https URL, or a key from `autessa marketplace upload-listing-image`. */
+  thumbnail?: string;
+  /** Screenshots, the same way. */
+  screenshots?: string[];
+  /** Who the listing is for once reviewed: PUBLIC (default), ORGANIZATION or PARTNER_CLIENTS. */
+  audience?: 'PUBLIC' | 'ORGANIZATION' | 'PARTNER_CLIENTS';
+}
+
+const SLUG = /^[a-z0-9][a-z0-9-]{1,98}[a-z0-9]$/;
+const LISTING_KEYS = new Set(['slug', 'name', 'description', 'longDescription', 'tags', 'thumbnail', 'screenshots', 'audience']);
+
+/** Reads autessa.listing.yaml from the project folder. Throws when it is missing or invalid. */
+export function loadListing(projectDir: string): ListingFile {
+  const file = LISTING_FILES.map((f) => join(resolve(projectDir), f)).find((p) => existsSync(p));
+  if (!file) throw new Error(`No autessa.listing.yaml in ${resolve(projectDir)}. Add one with at least a slug and a name to publish to the Marketplace.`);
+  const doc = (parseYaml(readFileSync(file, 'utf8')) ?? {}) as Record<string, unknown>;
+  for (const k of Object.keys(doc)) {
+    if (!LISTING_KEYS.has(k)) throw new Error(`${file}: unknown field "${k}" (fields: ${[...LISTING_KEYS].join(', ')}).`);
+  }
+  const listing = doc as unknown as ListingFile;
+  if (typeof listing.slug !== 'string' || !SLUG.test(listing.slug)) {
+    throw new Error(`${file}: slug must be 3 to 100 lowercase letters, digits and dashes, starting and ending with a letter or digit.`);
+  }
+  for (const k of ['tags', 'screenshots'] as const) {
+    const v = listing[k];
+    if (v !== undefined && !(Array.isArray(v) && v.every((x) => typeof x === 'string'))) throw new Error(`${file}: ${k} must be a list of strings.`);
+  }
+  if (listing.audience !== undefined && !['PUBLIC', 'ORGANIZATION', 'PARTNER_CLIENTS'].includes(listing.audience)) {
+    throw new Error(`${file}: audience must be PUBLIC, ORGANIZATION or PARTNER_CLIENTS.`);
+  }
+  return listing;
+}

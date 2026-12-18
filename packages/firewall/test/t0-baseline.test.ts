@@ -4,8 +4,7 @@ import { Firewall, stops, withheldToolNames, type InspectResponse } from '../src
 import { mockFetch, noSleep, TEST_KEY } from '../../core/test/mockFetch';
 
 /*
- * T0 baseline (AAF fix plan). Records today's behaviour, including known defects. A PR that changes a row lists it
- * and names the plan item that meant to change it.
+ * What the helpers say about every action at every phase, for a verdict without `instructions`.
  *
  * The core SDK has no agent loop: the helpers are the integration. Each row sends one check through the real
  * `check*` call (inspect mocked), then records what the helpers say about the verdict:
@@ -40,9 +39,7 @@ const TABLE: Row[] = [
   { phase: 'USER_INPUT', action: 'REQUIRE_APPROVAL', enforced: false, stops: false, outcome: 'PROCEEDS' },
   { phase: 'USER_INPUT', action: 'BLOCK',            enforced: true,  stops: true,  outcome: 'STOPS:stops()' },
   { phase: 'USER_INPUT', action: 'BLOCK',            enforced: false, stops: false, outcome: 'PROCEEDS' },
-  { phase: 'USER_INPUT', action: 'DURESS',           enforced: true,  stops: false, outcome: 'PROCEEDS', note: 'review: stops() is false for DURESS' },
-  { phase: 'USER_INPUT', action: 'DURESS',           enforced: false, stops: false, outcome: 'PROCEEDS' },
-  { phase: 'USER_INPUT', action: 'SOMETHING_NEW',    enforced: true,  stops: false, outcome: 'PROCEEDS', note: 'unknown action: treated as allow' },
+  { phase: 'USER_INPUT', action: 'SOMETHING_NEW',    enforced: true,  stops: true,  outcome: 'STOPS:stops()', note: 'unknown action: stops, as a BLOCK' },
   // TOOL_CALL (checkToolCall)
   { phase: 'TOOL_CALL', action: 'ALLOW',            enforced: true,  stops: false, outcome: 'PROCEEDS' },
   { phase: 'TOOL_CALL', action: 'ALLOW',            enforced: false, stops: false, outcome: 'PROCEEDS' },
@@ -54,9 +51,7 @@ const TABLE: Row[] = [
   { phase: 'TOOL_CALL', action: 'REQUIRE_APPROVAL', enforced: false, stops: false, outcome: 'PROCEEDS' },
   { phase: 'TOOL_CALL', action: 'BLOCK',            enforced: true,  stops: true,  outcome: 'STOPS:stops()' },
   { phase: 'TOOL_CALL', action: 'BLOCK',            enforced: false, stops: false, outcome: 'PROCEEDS' },
-  { phase: 'TOOL_CALL', action: 'DURESS',           enforced: true,  stops: true,  outcome: 'STOPS:stops()', note: 'duress stops the tool' },
-  { phase: 'TOOL_CALL', action: 'DURESS',           enforced: false, stops: false, outcome: 'PROCEEDS' },
-  { phase: 'TOOL_CALL', action: 'SOMETHING_NEW',    enforced: true,  stops: false, outcome: 'PROCEEDS', note: 'unknown action: treated as allow' },
+  { phase: 'TOOL_CALL', action: 'SOMETHING_NEW',    enforced: true,  stops: true,  outcome: 'STOPS:stops()', note: 'unknown action: stops, as a BLOCK' },
   // TOOL_RESULT (checkToolResult)
   { phase: 'TOOL_RESULT', action: 'ALLOW',            enforced: true,  stops: false, outcome: 'PROCEEDS' },
   { phase: 'TOOL_RESULT', action: 'ALLOW',            enforced: false, stops: false, outcome: 'PROCEEDS' },
@@ -68,9 +63,7 @@ const TABLE: Row[] = [
   { phase: 'TOOL_RESULT', action: 'REQUIRE_APPROVAL', enforced: false, stops: false, outcome: 'PROCEEDS' },
   { phase: 'TOOL_RESULT', action: 'BLOCK',            enforced: true,  stops: true,  outcome: 'STOPS:stops()' },
   { phase: 'TOOL_RESULT', action: 'BLOCK',            enforced: false, stops: false, outcome: 'PROCEEDS' },
-  { phase: 'TOOL_RESULT', action: 'DURESS',           enforced: true,  stops: true,  outcome: 'STOPS:stops()', note: 'duress withholds a sensitive tool result' },
-  { phase: 'TOOL_RESULT', action: 'DURESS',           enforced: false, stops: false, outcome: 'PROCEEDS' },
-  { phase: 'TOOL_RESULT', action: 'SOMETHING_NEW',    enforced: true,  stops: false, outcome: 'PROCEEDS', note: 'unknown action: treated as allow' },
+  { phase: 'TOOL_RESULT', action: 'SOMETHING_NEW',    enforced: true,  stops: true,  outcome: 'STOPS:stops()', note: 'unknown action: stops, as a BLOCK' },
   // FINAL_RESPONSE (checkOutput)
   { phase: 'FINAL_RESPONSE', action: 'ALLOW',            enforced: true,  stops: false, outcome: 'PROCEEDS' },
   { phase: 'FINAL_RESPONSE', action: 'ALLOW',            enforced: false, stops: false, outcome: 'PROCEEDS' },
@@ -82,11 +75,9 @@ const TABLE: Row[] = [
   { phase: 'FINAL_RESPONSE', action: 'REQUIRE_APPROVAL', enforced: false, stops: false, outcome: 'PROCEEDS' },
   { phase: 'FINAL_RESPONSE', action: 'BLOCK',            enforced: true,  stops: true,  outcome: 'STOPS:stops()' },
   { phase: 'FINAL_RESPONSE', action: 'BLOCK',            enforced: false, stops: false, outcome: 'PROCEEDS' },
-  { phase: 'FINAL_RESPONSE', action: 'DURESS',           enforced: true,  stops: false, outcome: 'PROCEEDS', note: 'review: stops() is false for DURESS' },
-  { phase: 'FINAL_RESPONSE', action: 'DURESS',           enforced: false, stops: false, outcome: 'PROCEEDS' },
-  { phase: 'FINAL_RESPONSE', action: 'SOMETHING_NEW',    enforced: true,  stops: false, outcome: 'PROCEEDS', note: 'unknown action: treated as allow' },
+  { phase: 'FINAL_RESPONSE', action: 'SOMETHING_NEW',    enforced: true,  stops: true,  outcome: 'STOPS:stops()', note: 'unknown action: stops, as a BLOCK' },
   { phase: 'FINAL_RESPONSE', action: 'ALLOW',            enforced: true,  stops: false, outcome: 'PROCEEDS', extra: { redactedText: 'Card ending [masked]' },
-    note: 'review: redactedText is passed back on the verdict, but no helper applies it' },
+    note: 'redactedText is passed back on the verdict, but no helper applies it' },
   // TOOL_DEFINITIONS (checkToolDefinitions + withheldToolNames). No findings and no withheldTools unless `extra` says so.
   { phase: 'TOOL_DEFINITIONS', action: 'ALLOW',            enforced: true,  stops: false, outcome: 'PROCEEDS' },
   { phase: 'TOOL_DEFINITIONS', action: 'ALLOW',            enforced: false, stops: false, outcome: 'PROCEEDS' },
@@ -98,9 +89,7 @@ const TABLE: Row[] = [
   { phase: 'TOOL_DEFINITIONS', action: 'REQUIRE_APPROVAL', enforced: false, stops: false, outcome: 'PROCEEDS' },
   { phase: 'TOOL_DEFINITIONS', action: 'BLOCK',            enforced: true,  stops: true,  outcome: 'STOPS:tool-removed(read_notes,get_weather)', note: 'no tool named: every tool is withheld' },
   { phase: 'TOOL_DEFINITIONS', action: 'BLOCK',            enforced: false, stops: false, outcome: 'PROCEEDS' },
-  { phase: 'TOOL_DEFINITIONS', action: 'DURESS',           enforced: true,  stops: false, outcome: 'PROCEEDS', note: 'review: stops() is false for DURESS' },
-  { phase: 'TOOL_DEFINITIONS', action: 'DURESS',           enforced: false, stops: false, outcome: 'PROCEEDS' },
-  { phase: 'TOOL_DEFINITIONS', action: 'SOMETHING_NEW',    enforced: true,  stops: false, outcome: 'PROCEEDS', note: 'unknown action: treated as allow' },
+  { phase: 'TOOL_DEFINITIONS', action: 'SOMETHING_NEW',    enforced: true,  stops: true,  outcome: 'STOPS:tool-removed(read_notes,get_weather)', note: 'unknown action: stops, as a BLOCK' },
   { phase: 'TOOL_DEFINITIONS', action: 'BLOCK',            enforced: true,  stops: true,  outcome: 'STOPS:tool-removed(read_notes)', extra: { withheldTools: ['notes/read_notes'] },
     note: 'withholds one tool: only that tool is withheld' },
   // VOICE (checkVoice)
@@ -108,18 +97,16 @@ const TABLE: Row[] = [
   { phase: 'VOICE', action: 'ALLOW',            enforced: false, stops: false, outcome: 'PROCEEDS' },
   { phase: 'VOICE', action: 'FLAG',             enforced: true,  stops: false, outcome: 'PROCEEDS' },
   { phase: 'VOICE', action: 'FLAG',             enforced: false, stops: false, outcome: 'PROCEEDS' },
-  { phase: 'VOICE', action: 'CHALLENGE',        enforced: true,  stops: true,  outcome: 'STOPS:stops()' },
+  { phase: 'VOICE', action: 'CHALLENGE',        enforced: true,  stops: false, outcome: 'PROCEEDS', note: 'the call goes on; the server applies it at the next protected tool' },
   { phase: 'VOICE', action: 'CHALLENGE',        enforced: false, stops: false, outcome: 'PROCEEDS' },
-  { phase: 'VOICE', action: 'REQUIRE_APPROVAL', enforced: true,  stops: true,  outcome: 'STOPS:stops()' },
+  { phase: 'VOICE', action: 'REQUIRE_APPROVAL', enforced: true,  stops: false, outcome: 'PROCEEDS', note: 'the call goes on; the server applies it at the next protected tool' },
   { phase: 'VOICE', action: 'REQUIRE_APPROVAL', enforced: false, stops: false, outcome: 'PROCEEDS' },
-  { phase: 'VOICE', action: 'BLOCK',            enforced: true,  stops: true,  outcome: 'STOPS:stops()' },
+  { phase: 'VOICE', action: 'BLOCK',            enforced: true,  stops: false, outcome: 'PROCEEDS', note: 'the call goes on; the server applies it at the next protected tool' },
   { phase: 'VOICE', action: 'BLOCK',            enforced: false, stops: false, outcome: 'PROCEEDS' },
-  { phase: 'VOICE', action: 'DURESS',           enforced: true,  stops: false, outcome: 'PROCEEDS', note: 'review: stops() is false for DURESS' },
-  { phase: 'VOICE', action: 'DURESS',           enforced: false, stops: false, outcome: 'PROCEEDS' },
-  { phase: 'VOICE', action: 'SOMETHING_NEW',    enforced: true,  stops: false, outcome: 'PROCEEDS', note: 'unknown action: treated as allow' },
+  { phase: 'VOICE', action: 'SOMETHING_NEW',    enforced: true,  stops: false, outcome: 'PROCEEDS', note: 'the call goes on; the server applies it at the next protected tool' },
   // billingStop is not in InspectResponse's type; a server that sends one gets it ignored.
   { phase: 'USER_INPUT', action: 'ALLOW',            enforced: true,  stops: false, outcome: 'PROCEEDS',
-    extra: { billingStop: { reason: 'OUT_OF_CREDIT', message: 'Out of credit', action: 'TOP_UP' } }, note: 'review: billingStop is read by no SDK' },
+    extra: { billingStop: { reason: 'OUT_OF_CREDIT', message: 'Out of credit', action: 'TOP_UP' } }, note: 'billingStop is read by no SDK' },
 ];
 
 const TOOLS = [
@@ -131,21 +118,21 @@ const TOOLS = [
 function send(fw: Firewall, phase: Phase): Promise<InspectResponse> {
   switch (phase) {
     case 'USER_INPUT':
-      return fw.checkInput('t0', 'hello');
+      return fw.checkInput('aafs1.test.signed.1.sig', 'hello');
     case 'TOOL_CALL':
-      return fw.checkToolCall('t0', 'issue_refund', { amount: 10 });
+      return fw.checkToolCall('aafs1.test.signed.1.sig', 'issue_refund', { amount: 10 });
     case 'TOOL_RESULT':
-      return fw.checkToolResult('t0', 'issue_refund', { ok: true });
+      return fw.checkToolResult('aafs1.test.signed.1.sig', 'issue_refund', { ok: true });
     case 'FINAL_RESPONSE':
-      return fw.checkOutput('t0', 'Card ending 4242');
+      return fw.checkOutput('aafs1.test.signed.1.sig', 'Card ending 4242');
     case 'TOOL_DEFINITIONS':
-      return fw.checkToolDefinitions('t0', TOOLS);
+      return fw.checkToolDefinitions('aafs1.test.signed.1.sig', TOOLS);
     case 'VOICE':
-      return fw.checkVoice('t0', new Uint8Array([1, 2, 3]));
+      return fw.checkVoice('aafs1.test.signed.1.sig', new Uint8Array([1, 2, 3]));
   }
 }
 
-describe('T0 baseline: @autessa/firewall decision x phase', () => {
+describe('@autessa/firewall: every action at every phase', () => {
   it.each(TABLE.map((r) => [`${r.phase} ${r.action} enforced=${r.enforced}${r.extra ? ` +${Object.keys(r.extra).join('+')}` : ''}`, r] as const))(
     '%s',
     async (_name, row) => {

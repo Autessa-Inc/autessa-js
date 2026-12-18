@@ -23,6 +23,7 @@
   ],
   "scripts": {
     "generate": "tsx scripts/generate.ts",
+    "generate:check": "npm run generate && git diff --exit-code -- packages/core/src/generated && git status --porcelain -- packages/core/src/generated | node -e \"process.exit(require('fs').readFileSync(0, 'utf8') ? 1 : 0)\"",
     "build": "npm run build --workspaces --if-present",
     "typecheck": "npm run typecheck --workspaces --if-present && tsc -p examples/tsconfig.json",
     "test": "vitest run",
@@ -36,7 +37,8 @@
     "tsup": "^9.0.0",
     "tsx": "^4.23.15",
     "typescript": "~5.9.3",
-    "vitest": "^4.1.12"
+    "vitest": "^4.1.12",
+    "yaml": "^2.8.0"
   },
   "engines": {
     "node": ">=18"

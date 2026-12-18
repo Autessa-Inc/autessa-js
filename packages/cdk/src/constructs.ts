@@ -927,8 +927,8 @@ export class AppKey extends Resource {
 /** The settings Autessa accepts in a firewall policy. Anything else is refused at deploy, so `build` refuses it first. */
 export const FIREWALL_POLICY_SETTINGS = [
   'agentSetting', 'anomaly', 'callerId', 'challenge', 'checkToolResults', 'disclosure', 'egressAllowlist', 'failMode',
-  'injectionThreshold', 'judgeEnabled', 'maxRowsReadPerRun', 'mode', 'profile', 'rules', 'safeReply', 'socialEngineering',
-  'toolAllowlist', 'toolDefinitions', 'voiceAuthenticity', 'watermark', 'wordOfDay',
+  'injectionThreshold', 'judgeEnabled', 'maxRowsReadPerRun', 'mode', 'profile', 'rules', 'safeReply', 'scanEveryToolCall', 'sensitiveDataOut',
+  'session', 'socialEngineering', 'toolAllowlist', 'toolDefinitions', 'toolResults', 'voiceAuthenticity', 'watermark', 'wordOfDay',
 ] as const;
 
 export class FirewallPolicy extends Resource {

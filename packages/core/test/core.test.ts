@@ -11,6 +11,7 @@ import {
   TimeoutError,
   ToolError,
   ValidationError,
+  VERSION,
   invokeAgentTool,
   listAgentTools,
   pollUntil,
@@ -34,7 +35,7 @@ describe('AutessaClient basics', () => {
     expect(call.url.toString()).toBe('https://api.autessa.com/clients/aaf/inspect');
     expect(call.headers['authorization']).toBe(TEST_KEY);
     expect(call.headers['content-type']).toBe('application/json');
-    expect(call.headers['user-agent']).toBe('autessa-js/0.1.0 (firewall)');
+    expect(call.headers['user-agent']).toBe(`autessa-js/${VERSION} (firewall)`);
     expect(call.body).toEqual({ sessionId: 's1', phase: 'USER_INPUT', text: 'hi' });
   });
 

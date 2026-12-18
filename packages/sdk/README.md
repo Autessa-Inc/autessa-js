@@ -27,7 +27,7 @@ $env:AUTESSA_API_KEY = "<keyId>:<secret>"
 ```ts
 import { Firewall, Redact, stops } from '@autessa/sdk';
 
-const verdict = await new Firewall().checkInput('conv-1', 'Read me the last card number on file.');
+const verdict = await new Firewall().checkInput('support-chat-42', 'Read me the last card number on file.');
 if (!stops(verdict)) console.log('Firewall:', verdict.action);
 const item = await new Redact().redactFile('call.wav', { types: ['CARD_NUMBER', 'SSN'] });
 console.log('Redacted audio:', item.redactedAudioUrl);
@@ -35,7 +35,7 @@ console.log('Redacted audio:', item.redactedAudioUrl);
 
 ## What it exports
 
-- The main class of each feature at the top level: `Firewall`, `Redact`, `Rag`, `Drive`, `Messaging`, `Phone`, `Evals`, `Approvals`, `AutessaCards` (with `CardDetails`), `Bank` and `Payments`, `Agents`, `Conversation` and `Synth`, plus `AutessaClient`, the error classes, `stops`, `withheldToolNames`, `safeReplyOf` and `verifyWebhook`.
+- The main class of each feature at the top level: `Firewall`, `Redact`, `Rag`, `Drive`, `Messaging`, `Phone`, `Evals`, `Approvals`, `AutessaCards` (with `CardDetails`), `Bank` and `Payments`, `Agents`, `Conversation` and `Synth`, plus `AutessaClient`, the error classes, `decide`, `stops`, `failModeApplies`, `withheldToolNames`, `safeReplyOf` and `verifyWebhook`.
 - Each feature's full API under its own name: `firewall`, `redact`, `rag`, `messaging`, `phone`, `evals`, `approvals`, `cards`, `bank`, `agents`, `synth` and `core`. For example `import { redact } from '@autessa/sdk'; redact.isItemDone(item)`.
 
 The classes are the same objects as in the single-feature packages, so code written against one works with the other. Share one client across features with `new Firewall(client)`, `new Redact(client)`.

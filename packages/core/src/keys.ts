@@ -80,7 +80,7 @@ export const KEY_REQUIREMENTS: readonly KeyRequirement[] = [
     feature: 'Autessa CDK',
     action: 'do this deploy step',
     key: 'deploy',
-    need: 'The CDK uses deploy keys, which a company admin creates in Settings > Deploy keys. diff needs "Preview changes", deploy needs "Deploy", and chat --stage needs "Chat with agents from your machine"',
+    need: 'The CDK uses deploy keys, which a company admin creates in Settings > Deploy keys. diff needs "Preview changes", deploy needs "Deploy", chat --stage needs "Chat with agents from your machine", and publish needs "Publish to Marketplace"',
     setIn: SET_DEPLOY_KEY,
   },
 ];

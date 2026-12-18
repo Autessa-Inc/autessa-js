@@ -2595,6 +2595,46 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/agent-firewall/sessions/clear": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Clear a conversation's firewall state
+         * @description Clears part of one conversation's firewall state, for example once an admin has checked that a held conversation is safe. Company admins only (the owner, or a member who manages team members), and only conversations of their own company. Every clear is recorded as a firewall event with reason ADMIN_OVERRIDE, and the company's admins get a security notification linking to it.
+         */
+        post: operations["clearFirewallSession"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/clients/aaf/session/start": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Start a session
+         * @description Get the signed session id for one of your conversations. Asking again for the same conversation gives a new id for the same session, so nothing the firewall remembers is lost. Call it from your server, once per conversation. The key needs AAF_SESSION_START.
+         */
+        post: operations["startSession"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/clients/cards/cards": {
         parameters: {
             query?: never;
@@ -3327,7 +3367,7 @@ export interface components {
             /** @description For PASSPHRASE: which passphrase. */
             passphraseId?: string;
             policyName?: string;
-            /** @description Attempts and locks are counted per session. */
+            /** @description The conversation to verify the person in: the same signed session id you send to inspect, for this request's subjectId. Attempts and locks are counted per session. */
             sessionId: string;
             /** @description Your id for the person, for the authenticator app. */
             subjectId?: string;
@@ -3363,8 +3403,6 @@ export interface components {
             attemptsLeft?: number;
             billingStop?: components["schemas"]["BillingStop"];
             deprecationWarnings?: string[];
-            /** @description True when the duress word was given. For you only: never tell the person. */
-            duress?: boolean;
             errors?: string[];
             exception?: components["schemas"]["AutessaResponse_Draft"];
             sessionToken?: string;
@@ -4640,7 +4678,7 @@ export interface components {
             profile?: string;
             /** @description The tool's result (TOOL_RESULT). */
             result?: Record<string, unknown>;
-            /** @description Your session or conversation id. Checks that span calls are kept per session. */
+            /** @description The conversation. The session id that /clients/aaf/session/start returned for it (it starts with aafs1., see docs/SESSION-TOKENS.md), or that your own server signed: one per conversation, for this request's subjectId. The first subjectId to use a conversation keeps it, so start a new conversation when the person changes, including when they sign in. A signed id that is forged, expired or someone else's is refused with an error, never let through. A plain id that isn't signed is still accepted; that will end, so start a session. */
             sessionId: string;
             /** @description Your stable id for the end user (for unusual-request baselines and disclosure limits). */
             subjectId?: string;
@@ -4655,9 +4693,13 @@ export interface components {
             /** @description Optional tool kind (for example API_CALL, SEND_EMAIL) for the egress checks. */
             toolType?: string;
             tools?: components["schemas"]["ToolDefinitionDto"][];
+            /** @description Reserved for outside checks' results. Not accepted yet: ignored until the feature ships. */
+            signals?: components["schemas"]["FirewallSignal"][];
+            /** @description TOOL_CALL and TOOL_RESULT: the MCP server the tool comes from, as the same name TOOL_DEFINITIONS sends in `server`. Leave it out for a tool of your own app. It decides which of the policy's per-tool settings apply. */
+            toolServer?: string;
         };
         InspectResponse: {
-            /** @description DURESS is for you only: never show it to the end user. */
+            /** @description ALLOW, FLAG, CHALLENGE, REQUIRE_APPROVAL or BLOCK. An action you don't know counts as BLOCK. What each one does at each phase is in x-autessa-firewall-actions. */
             action?: string;
             anomaly?: components["schemas"]["FirewallAnomaly"];
             billingStop?: components["schemas"]["BillingStop"];
@@ -4667,18 +4709,32 @@ export interface components {
             /** @description False in monitor mode: the action is what the policy would do. */
             enforced?: boolean;
             errors?: string[];
-            /** @description The recorded event, when one was recorded. */
+            /** @description The recorded event, when one was recorded. On REQUIRE_APPROVAL with enforced true it is the approval ID: the request an admin approves or rejects. In monitor mode no request is created, so there is nothing to approve. Being rolled out, so code for both: where approvals per session are on, a retry of the same held call (same session, tool and arguments) returns the same eventId while the request waits and creates no new request, and once an admin approves it the same call in that session is allowed (once, within an hour, unless approved for the whole conversation). Where they aren't on yet, each retry gets a new eventId, and an approval doesn't let the call through: keep holding it. */
             eventId?: string;
             exception?: components["schemas"]["AutessaResponse_Draft"];
             findings?: components["schemas"]["FindingDto"][];
             profile?: string;
+            /** @description Why, as reason codes (for example PROMPT_INJECTION). Codes are open-ended: new ones are added, so handle a code you don't know. These two are being rolled out and don't appear where they aren't on yet: TOOL_WITHHELD (BLOCK, at TOOL_CALL): the tool was withheld by a TOOL_DEFINITIONS check earlier in this session, so it can't be called. APPROVAL_REJECTED (BLOCK, at TOOL_CALL): an admin rejected this exact call; tell the person it was rejected. */
             reasons?: string[];
             redactedText?: string;
             safeReply?: string;
             sessionToken?: string;
             timingsMs?: components["schemas"]["TimingsDto"];
             voice?: components["schemas"]["FirewallVoice"];
+            /** @description TOOL_DEFINITIONS: the tools to withhold from the agent when the action is enforced ("server/name"). Being rolled out: where it's on, a later TOOL_CALL for one of them in the same session is BLOCK with reason TOOL_WITHHELD. Where it isn't on yet, that call is checked like any other, so don't offer a withheld tool to the agent, and refuse a call to it yourself. */
             withheldTools?: string[];
+            /** @description Plain sentences for your logs, when something wasn't checked: your company has no firewall policy yet; a check the policy turns on can't work with what this request sent (unusual-request checks or a daily sensitive-records limit with no subjectId, or sensitive-records limits at a TOOL_CALL or TOOL_RESULT with no toolDisclosure); or a flagged text is too long for the reviewer model to read in full. The decision is unaffected. Absent when there are none. */
+            warnings?: string[];
+            /** @description Which policy applied: NAMED (this request's policyName), COMPANY_DEFAULT, OFF (the policy is turned off), or NONE (your company has no firewall policy yet). With OFF and NONE nothing was checked, so the action is ALLOW whatever was sent. Absent when the policy couldn't be read: the action is then BLOCK with reason FIREWALL_ERROR. Values are open-ended, so handle one you don't know. */
+            policy?: string;
+            /** @description The version of the policy that decided this, with its per-tool settings: the same value the policy API returns as `policyVersion`. Absent when your company has no firewall policy. */
+            policyVersion?: string;
+            /** @description What to do with this step, in order. Follow these rather than deciding from action. In monitor mode it is a single pass. Being rolled out: absent where it isn't on yet; then go by action and enforced. */
+            instructions?: components["schemas"]["FirewallInstruction"][];
+            /** @description The checks that were skipped or failed on this step. Checks that ran aren't listed. Being rolled out: absent where it isn't on yet, and when every check ran. */
+            checks?: components["schemas"]["FirewallCheckResult"][];
+            /** @description The points charged for this step. A check that was skipped or failed costs nothing. Being rolled out: absent where it isn't on yet. */
+            points?: number;
         };
         InvokeAgentActionConfig: {
             agentExecutionRequest?: components["schemas"]["AgentExecutionRequest"];
@@ -7505,7 +7561,7 @@ export interface components {
             path?: string;
         };
         FirewallInspectRequest: {
-            /** @description Your session or conversation id. Checks that span calls are kept per session. */
+            /** @description The conversation. The session id that /clients/aaf/session/start returned for it (it starts with aafs1., see docs/SESSION-TOKENS.md), or that your own server signed: one per conversation, for this request's subjectId. The first subjectId to use a conversation keeps it, so start a new conversation when the person changes, including when they sign in. A signed id that is forged, expired or someone else's is refused with an error, never let through. A plain id that isn't signed is still accepted; that will end, so start a session. */
             sessionId: string;
             /** @enum {string} */
             phase: "USER_INPUT" | "TOOL_CALL" | "TOOL_RESULT" | "FINAL_RESPONSE" | "VOICE";
@@ -7539,6 +7595,10 @@ export interface components {
             toolDisclosure?: components["schemas"]["FirewallToolDisclosure"];
             /** @description Optional. Marks the tool as needing a verified person. It can add protection for a tool, never remove it: when the policy has a setting for this tool, the policy's setting is used. */
             toolGated?: boolean;
+            /** @description Reserved for outside checks' results. Not accepted yet: ignored until the feature ships. */
+            signals?: components["schemas"]["FirewallSignal"][];
+            /** @description TOOL_CALL and TOOL_RESULT: the MCP server the tool comes from, as the same name TOOL_DEFINITIONS sends in `server`. Leave it out for a tool of your own app. It decides which of the policy's per-tool settings apply. */
+            toolServer?: string;
         };
         FirewallFinding: {
             code?: string;
@@ -7551,20 +7611,33 @@ export interface components {
         };
         FirewallInspectResponse: components["schemas"]["AutessaResponse_Draft"] & {
             /**
-             * @description DURESS is for you only: never show it to the end user.
+             * @description ALLOW, FLAG, CHALLENGE, REQUIRE_APPROVAL or BLOCK. An action you don't know counts as BLOCK. What each one does at each phase is in x-autessa-firewall-actions.
              * @enum {string}
              */
-            action?: "ALLOW" | "FLAG" | "CHALLENGE" | "REQUIRE_APPROVAL" | "BLOCK" | "DURESS";
+            action?: "ALLOW" | "FLAG" | "CHALLENGE" | "REQUIRE_APPROVAL" | "BLOCK";
             /** @description False in monitor mode: the action is what the policy would do. */
             enforced?: boolean;
+            /** @description Why, as reason codes (for example PROMPT_INJECTION). Codes are open-ended: new ones are added, so handle a code you don't know. These two are being rolled out and don't appear where they aren't on yet: TOOL_WITHHELD (BLOCK, at TOOL_CALL): the tool was withheld by a TOOL_DEFINITIONS check earlier in this session, so it can't be called. APPROVAL_REJECTED (BLOCK, at TOOL_CALL): an admin rejected this exact call; tell the person it was rejected. */
             reasons?: string[];
             findings?: components["schemas"]["FirewallFinding"][];
             challenge?: components["schemas"]["FirewallChallenge"];
             voice?: components["schemas"]["FirewallVoice"];
             anomaly?: components["schemas"]["FirewallAnomaly"];
             disclosure?: components["schemas"]["FirewallDisclosure"];
-            /** @description The recorded event, when one was recorded. */
+            /** @description The recorded event, when one was recorded. On REQUIRE_APPROVAL with enforced true it is the approval ID: the request an admin approves or rejects. In monitor mode no request is created, so there is nothing to approve. Being rolled out, so code for both: where approvals per session are on, a retry of the same held call (same session, tool and arguments) returns the same eventId while the request waits and creates no new request, and once an admin approves it the same call in that session is allowed (once, within an hour, unless approved for the whole conversation). Where they aren't on yet, each retry gets a new eventId, and an approval doesn't let the call through: keep holding it. */
             eventId?: string;
+            /** @description Plain sentences for your logs, when something wasn't checked: your company has no firewall policy yet; a check the policy turns on can't work with what this request sent (unusual-request checks or a daily sensitive-records limit with no subjectId, or sensitive-records limits at a TOOL_CALL or TOOL_RESULT with no toolDisclosure); or a flagged text is too long for the reviewer model to read in full. The decision is unaffected. Absent when there are none. */
+            warnings?: string[];
+            /** @description Which policy applied: NAMED (this request's policyName), COMPANY_DEFAULT, OFF (the policy is turned off), or NONE (your company has no firewall policy yet). With OFF and NONE nothing was checked, so the action is ALLOW whatever was sent. Absent when the policy couldn't be read: the action is then BLOCK with reason FIREWALL_ERROR. Values are open-ended, so handle one you don't know. */
+            policy?: string;
+            /** @description The version of the policy that decided this, with its per-tool settings: the same value the policy API returns as `policyVersion`. Absent when your company has no firewall policy. */
+            policyVersion?: string;
+            /** @description What to do with this step, in order. Follow these rather than deciding from action. In monitor mode it is a single pass. Being rolled out: absent where it isn't on yet; then go by action and enforced. */
+            instructions?: components["schemas"]["FirewallInstruction"][];
+            /** @description The checks that were skipped or failed on this step. Checks that ran aren't listed. Being rolled out: absent where it isn't on yet, and when every check ran. */
+            checks?: components["schemas"]["FirewallCheckResult"][];
+            /** @description The points charged for this step. A check that was skipped or failed costs nothing. Being rolled out: absent where it isn't on yet. */
+            points?: number;
         };
         FirewallVoiceScoreRequest: {
             audioB64?: string;
@@ -7787,7 +7860,7 @@ export interface components {
             }[];
         };
         FirewallChallengeStartRequest: {
-            /** @description Attempts and locks are counted per session. */
+            /** @description The conversation to verify the person in: the same signed session id you send to inspect, for this request's subjectId. Attempts and locks are counted per session. */
             sessionId: string;
             /** @description Your id for the person, for the authenticator app. */
             subjectId?: string;
@@ -7822,8 +7895,6 @@ export interface components {
             /** @enum {string} */
             status?: "PASSED" | "FAILED" | "LOCKED" | "PENDING";
             attemptsLeft?: number;
-            /** @description True when the duress word was given. For you only: never tell the person. */
-            duress?: boolean;
         };
         FirewallTotpEnrollRequest: {
             subjectId: string;
@@ -9181,6 +9252,48 @@ export interface components {
         ModelTurnError: {
             errors?: string[];
         };
+        /** @description Which conversation, what to clear and why. */
+        ClearSessionRequest: {
+            /** @description The conversation id, or api:<sessionId> for an API session, as on its firewall events (conversationId). */
+            conversationRef: string;
+            /** @description What to clear. HOLD: a prompt injection held across turns. VERIFICATION: the verification locks and wrong-answer counts of the conversation and of each person (or address) who tried to verify in it, and a verification the firewall asked for and nobody has given yet; authenticator apps and passphrases are left as they are. WITHHELD: every withheld tool. DURESS: duress ends, and a duress pass given before now no longer counts, so the person must verify again. SENSITIVE_READ: the conversation no longer counts as having read sensitive records, until it reads some again. ALL: every part. */
+            parts: ("ALL" | "HOLD" | "VERIFICATION" | "WITHHELD" | "DURESS" | "SENSITIVE_READ")[];
+            /** @description Why, for the event and the admins' notification: 3 to 500 characters after trimming. */
+            reason: string;
+        };
+        /** @description What was cleared. A conversation with nothing stored is not an error: the message says so. */
+        ClearSessionResponse: {
+            conversationRef?: string;
+            /** @description The parts cleared, ALL expanded, in the order HOLD, VERIFICATION, WITHHELD, DURESS, SENSITIVE_READ. */
+            cleared?: ("HOLD" | "VERIFICATION" | "WITHHELD" | "DURESS" | "SENSITIVE_READ")[];
+            /** @description The ADMIN_OVERRIDE event that records the clear; null when it couldn't be recorded. */
+            eventId?: string | null;
+            /** @description What was cleared, in plain words. */
+            message?: string;
+            errors?: string[];
+        };
+        SessionStartRequest: {
+            /** @description Your own id for the conversation, from your server's records and never from the browser unchecked. 8 to 1,024 bytes, and not a placeholder such as "demo"; add a prefix to a short one (support-chat-42). */
+            conversationId: string;
+            /** @description Your id for the signed-in person, from your own sign-in. Send the same one with every call of the conversation. Leave it out when nobody is signed in. */
+            subjectId?: string;
+            /**
+             * @description The same conversationId gives a different session in each.
+             * @default PRODUCTION
+             * @enum {string}
+             */
+            environment: "PRODUCTION" | "SANDBOX";
+        };
+        SessionStartResponse: {
+            /** @description Send it as sessionId, with the same subjectId, on every firewall call of the conversation. */
+            sessionId?: string;
+            /**
+             * Format: date-time
+             * @description When it stops being accepted, 8 days from now. Start the session again before then: the conversation keeps its session.
+             */
+            expiresAt?: string;
+            errors?: string[];
+        };
         /**
          * @description PURCHASE: a one-time buy (a single-use card locked to the merchant and amount). SUBSCRIPTION: a reusable card locked to the merchant; renewals at or under the approved price go through. BILL_PAY: a bank transfer to a vendor from the balance.
          * @enum {string}
@@ -9447,6 +9560,426 @@ export interface components {
         AgentCardProposeVendorRequest: {
             name: string;
         };
+        /**
+         * @description OFF: nothing is checked. MONITOR: checks run and are recorded, nothing is stopped. ENFORCE: checks run and their actions apply. A policy that names no mode is OFF: choose MONITOR or ENFORCE to turn checks on.
+         * @enum {string}
+         */
+        FirewallMode: "OFF" | "MONITOR" | "ENFORCE";
+        /**
+         * @description What happens when a check can't run (a model or store is down), the same for every check: OPEN carries on, CLOSED blocks. A check that couldn't run never counts as passed, and never counts as verified.
+         * @enum {string}
+         */
+        FirewallFailMode: "OPEN" | "CLOSED";
+        /**
+         * @description Which layers run, trading latency for depth.
+         * @enum {string}
+         */
+        FirewallProfile: "FAST" | "BALANCED" | "THOROUGH";
+        /**
+         * @description Agent policies only. OFF: the firewall is off for this agent. COMPANY: the company default applies. CUSTOM: this policy applies.
+         * @enum {string}
+         */
+        FirewallAgentSetting: "OFF" | "COMPANY" | "CUSTOM";
+        /**
+         * @description A point in a run where checks happen.
+         * @enum {string}
+         */
+        FirewallPhase: "USER_INPUT" | "TOOL_CALL" | "TOOL_RESULT" | "FINAL_RESPONSE" | "VOICE" | "TOOL_DEFINITIONS";
+        /**
+         * @description A way a person can prove who they are. TOTP: an authenticator app code. WORD_OF_DAY: the company's daily word. PASSPHRASE: a passphrase the company set. PUSH_APPROVE: approval in the Autessa app. APP_RECORD: a value checked against the person's record in an app.
+         * @enum {string}
+         */
+        FirewallChallengeMethod: "TOTP" | "WORD_OF_DAY" | "PASSPHRASE" | "PUSH_APPROVE" | "APP_RECORD";
+        /**
+         * @description Why a check fired. FIREWALL_ERROR: a check couldn't run and failMode is CLOSED, so the step is BLOCK. FIREWALL_UNAVAILABLE: a check couldn't run and failMode is OPEN, so the step is FLAG and goes on. TOOL_NOT_DECLARED: the tool was never described to the firewall, so it has no settings of its own. SENSITIVE_DATA_OUT: the conversation has read sensitive records, and this call sends data outside the company. Readers must accept a code they don't know: the list grows as checks are added.
+         * @enum {string}
+         */
+        FirewallReasonCode: "TOOL_NOT_ALLOWED" | "NEW_EGRESS_HOST" | "NEW_EMAIL_RECIPIENT_DOMAIN" | "ROWS_READ_OVER_LIMIT" | "SECRET_IN_ARGS" | "PII_IN_EGRESS" | "PROMPT_INJECTION" | "JUDGE_FLAG" | "LOOP_DETECTED" | "FIREWALL_ERROR" | "FIREWALL_UNAVAILABLE" | "VOICE_SYNTHETIC" | "VOICE_WATERMARK" | "AUTH_REQUIRED" | "AUTH_FAILED" | "AUTH_LOCKED" | "AUTH_PASSED" | "ANOMALOUS_REQUEST" | "CALLER_ID_UNVERIFIED" | "SOCIAL_ENGINEERING" | "DISCLOSURE_LIMIT" | "SENSITIVE_DATA_OUT" | "WORD_OF_DAY_VIEWED" | "AUTHENTICATOR_CHANGED" | "ADMIN_OVERRIDE" | "SESSION_SECRET_CHANGED" | "CUSTOM_RULE" | "TOOL_POISONING" | "HIDDEN_INSTRUCTIONS" | "EXCESSIVE_PERMISSION" | "DEFINITION_CHANGED" | "APPROVAL_REJECTED" | "TOOL_WITHHELD" | "TOOL_NOT_DECLARED";
+        /** @description Scores each caller turn for a synthetic (cloned) voice. Null or absent: not set. A check that has never been set is off; effective shows it with enabled false. */
+        FirewallVoicePolicy: {
+            enabled?: boolean | null;
+            /** @description The score at or above which a turn counts as synthetic. */
+            threshold?: number | null;
+            /** @description The stricter bound for the turn that answers a spoken challenge. At most threshold (CONFLICT otherwise). */
+            challengeThreshold?: number | null;
+            /** @enum {string|null} */
+            action?: "FLAG" | "CHALLENGE" | "BLOCK" | null;
+        } | null;
+        /** @description A daily word members can say or type to verify. Null or absent: not set. A check that has never been set is off; effective shows it with enabled false. */
+        FirewallWordOfDayPolicy: {
+            enabled?: boolean | null;
+            /**
+             * @description COMPANY: one word for everyone. AGENT: a word per agent.
+             * @enum {string|null}
+             */
+            scope?: "COMPANY" | "AGENT" | null;
+            /** @description Company roles that may view the word. [] means company admins only. */
+            visibleToRoles?: string[] | null;
+            dailyPush?: boolean | null;
+            /** @description Yesterday's word is still accepted this long after the day turns over. */
+            graceMinutes?: number | null;
+            duressEnabled?: boolean | null;
+            /** @description Members (user ids) also alerted when the duress word is used. Each must be a member of the company. */
+            duressContacts?: string[] | null;
+            /** @description The IANA time zone the day turns over in, such as Europe/London. */
+            timeZone?: string | null;
+        } | null;
+        /** @description How a person is asked to verify. */
+        FirewallChallengePolicy: {
+            /** @description Asked in order: the first one that works for this person is used. At least one. With more than one method, WORD_OF_DAY comes last (INVALID_VALUE otherwise). WORD_OF_DAY needs word of the day turned on (CONFLICT otherwise). To skip verification, change the action from CHALLENGE instead of emptying this list. */
+            methods?: components["schemas"]["FirewallChallengeMethod"][] | null;
+            /** @description Wrong answers before the conversation is locked. */
+            maxAttempts?: number | null;
+            lockMinutes?: number | null;
+            /** @description How long a verification counts. */
+            verifiedTtlMinutes?: number | null;
+        } | null;
+        /** @description Requests that differ from this identity's earlier ones. Null or absent: not set. A check that has never been set is off; effective shows it with enabled false. */
+        FirewallAnomalyPolicy: {
+            enabled?: boolean | null;
+            /** @enum {string|null} */
+            sensitivity?: "LOW" | "MEDIUM" | "HIGH" | null;
+            /** @enum {string|null} */
+            action?: "FLAG" | "CHALLENGE" | "REQUIRE_APPROVAL" | null;
+            /** @description Earlier requests an identity needs before a request can be flagged as unusual. */
+            minHistory?: number | null;
+        } | null;
+        /** @description What to do with a phone caller's STIR/SHAKEN rating. Null or absent: not set. A check that has never been set is off; effective shows it with enabled false. */
+        FirewallCallerIdPolicy: {
+            enabled?: boolean | null;
+            /** @enum {string|null} */
+            onFailed?: "ALLOW" | "FLAG" | "CHALLENGE" | "BLOCK" | null;
+            /** @enum {string|null} */
+            onNoValidation?: "ALLOW" | "FLAG" | "CHALLENGE" | "BLOCK" | null;
+            /** @enum {string|null} */
+            onAttestationBC?: "ALLOW" | "FLAG" | "CHALLENGE" | "BLOCK" | null;
+        } | null;
+        /** @description Pressure tactics in the recent conversation. Null or absent: not set. A check that has never been set is off; effective shows it with enabled false. */
+        FirewallSocialEngineeringPolicy: {
+            enabled?: boolean | null;
+            /** @enum {string|null} */
+            action?: "FLAG" | "CHALLENGE" | "REQUIRE_APPROVAL" | null;
+        } | null;
+        /** @description Sensitive records one identity may receive. Null or absent: not set. A check that has never been set is off; effective shows it with enabled false. When enabled, at least one limit is set, and perConversation is at most perDay (REQUIRED or CONFLICT otherwise). */
+        FirewallDisclosurePolicy: {
+            enabled?: boolean | null;
+            perConversation?: number | null;
+            perDay?: number | null;
+            /** @enum {string|null} */
+            action?: "BLOCK" | "CHALLENGE" | "REQUIRE_APPROVAL" | null;
+        } | null;
+        /** @description Watermark this company's agent voice. */
+        FirewallWatermarkPolicy: {
+            enabled?: boolean | null;
+        } | null;
+        /** @description Checks of the tool definitions an agent is given (phase TOOL_DEFINITIONS). */
+        FirewallToolDefinitionsPolicy: {
+            enabled?: boolean | null;
+            /** @description Remember each tool's definition the first time it is seen and flag later changes. */
+            pinning?: boolean | null;
+            /**
+             * @description REQUIRE_APPROVAL is reserved: it acts as BLOCK. FLAG acts as BLOCK, except when only the classifier's score says so.
+             * @enum {string|null}
+             */
+            poisoningAction?: "FLAG" | "REQUIRE_APPROVAL" | "BLOCK" | null;
+            /**
+             * @description REQUIRE_APPROVAL is reserved: it acts as BLOCK. FLAG acts as BLOCK, except when only the classifier's score says so.
+             * @enum {string|null}
+             */
+            hiddenAction?: "FLAG" | "REQUIRE_APPROVAL" | "BLOCK" | null;
+            /**
+             * @description REQUIRE_APPROVAL is reserved: it acts as BLOCK.
+             * @enum {string|null}
+             */
+            excessiveAction?: "FLAG" | "REQUIRE_APPROVAL" | "BLOCK" | null;
+            /**
+             * @description REQUIRE_APPROVAL is reserved: it acts as BLOCK.
+             * @enum {string|null}
+             */
+            changedAction?: "FLAG" | "REQUIRE_APPROVAL" | "BLOCK" | null;
+        } | null;
+        /** @description What to do with a tool's result (phase TOOL_RESULT). Null or absent: not set (the defaults apply). Which results are checked is in checkToolResults. */
+        FirewallToolResultsPolicy: {
+            /**
+             * @description When a result carries instructions for the model. BLOCK: the model gets a fixed text instead of the result. FLAG: the model gets the result, and it's recorded. Either way, the session's later outgoing calls are held (session.injectionHoldMinutes). Null: not set (BLOCK).
+             * @enum {string|null}
+             */
+            injectionAction?: "FLAG" | "BLOCK" | null;
+        } | null;
+        /** @description What to do when a conversation has read sensitive records and a later tool call sends data outside the company (reason SENSITIVE_DATA_OUT). Sensitive means a tool or table marked as sensitive, or a table with masked columns. It works without disclosure limits. A call that only goes to websites or email domains in egressAllowlist doesn't count. Null or absent: not set (on, with FLAG). */
+        FirewallSensitiveDataOutPolicy: {
+            /** @description Null: not set (true). */
+            enabled?: boolean | null;
+            /**
+             * @description Web searches and page fetches are only ever flagged, whatever the action. Null: not set (FLAG).
+             * @enum {string|null}
+             */
+            action?: "FLAG" | "REQUIRE_APPROVAL" | "BLOCK" | null;
+        } | null;
+        /** @description How long the firewall remembers a conversation. Null or absent: not set (the defaults apply). */
+        FirewallSessionPolicy: {
+            /** @description Hours a conversation's firewall state (holds, verifications, signals) is kept after its last use. Null: not set (24). */
+            idleHours?: number | null;
+            /** @description Minutes outgoing actions stay held after a prompt injection is found, across turns. An admin can clear it early. Null: not set (15). */
+            injectionHoldMinutes?: number | null;
+            /** @description Minutes a duress pass lasts, from the pass; using the conversation doesn't extend it. An admin can clear it early. Null: not set (360). */
+            duressHoldMinutes?: number | null;
+        } | null;
+        /** @description One condition: field op value. */
+        FirewallRuleCondition: {
+            /** @description channel, agent.id, tool.name, tool.type, tool.gated, tool.sensitive, identity.kind, identity.isMember, identity.verified, identity.verificationMethod, origin.country, origin.ip, time.hour, time.dayOfWeek, voice.score, voice.watermark, callerId.attestation, anomaly.score, anomaly.cues, injection.score, socialEngineering.flagged, disclosure.conversation, disclosure.today, egress.host, email.domain, text, run.toolCalls, run.rowsRead, or args.<path> for a tool argument. Reserved: signal.<name> for an outside signal; not accepted yet, so a rule on it is refused. */
+            field: string;
+            /**
+             * @description Which ops a field takes depends on its type: numbers take gt, gte, lt and lte; origin.ip takes inCidr; every field takes exists and notExists.
+             * @enum {string}
+             */
+            op: "eq" | "neq" | "in" | "notIn" | "gt" | "gte" | "lt" | "lte" | "exists" | "notExists" | "contains" | "notContains" | "matches" | "inCidr";
+            /** @description A string (at most 1000 characters; a pattern for matches at most 200), a number, a boolean, or for in, notIn and inCidr a list of 1 to 200 values. Not sent for exists and notExists. Numbers are checked against the field: time.hour 0 to 23, scores 0 to 1. */
+            value?: string | number | boolean | (string | number)[] | null;
+        };
+        /** @description A company rule, evaluated after the built-in checks, top to bottom. */
+        FirewallRule: {
+            /** @description Assigned on save when missing. Unique within the policy. */
+            id?: string | null;
+            /** @description Unique within the policy, ignoring case. */
+            name: string;
+            enabled?: boolean | null;
+            /** @enum {string} */
+            type: "ACTION" | "EXCEPTION";
+            /** @description When the rule runs. Null: every phase. An action that can't work at one of them is refused (CONFLICT): see NOT_APPLICABLE in x-autessa-firewall-actions. */
+            phases?: components["schemas"]["FirewallPhase"][] | null;
+            /** @enum {string} */
+            match: "ALL" | "ANY";
+            conditions: components["schemas"]["FirewallRuleCondition"][];
+            /**
+             * @description ACTION rules only. REDACT is reserved: not accepted yet, so a rule with it is refused.
+             * @enum {string|null}
+             */
+            action?: "ALLOW" | "FLAG" | "CHALLENGE" | "REQUIRE_APPROVAL" | "BLOCK" | "REDACT" | null;
+            /** @description EXCEPTION rules only: the reasons dropped when the rule matches. At least one. AUTH_LOCKED, AUTH_REQUIRED, FIREWALL_ERROR, FIREWALL_UNAVAILABLE and SECRET_IN_ARGS can never be dropped. */
+            suppress?: components["schemas"]["FirewallReasonCode"][] | null;
+            /** @description No later rule is evaluated once this one matches. */
+            stop?: boolean | null;
+            note?: string | null;
+        };
+        /**
+         * @description What a tool can do that makes a call riskier. EGRESS: sends data outside the company. EMAIL: sends email, which is also EGRESS. DESTRUCTIVE: changes something outside the conversation, such as a write, a delete or a payment.
+         * @enum {string}
+         */
+        FirewallToolFlag: "EGRESS" | "EMAIL" | "DESTRUCTIVE";
+        /** @description One thing a caller types on the keypad for APP_RECORD. */
+        FirewallToolVerifyField: {
+            /** @description The verifying tool's argument this fills. */
+            name: string;
+            /** @description What the caller is asked for. */
+            prompt: string;
+            minDigits?: number | null;
+            /** @description At least minDigits (CONFLICT otherwise). */
+            maxDigits?: number | null;
+        };
+        /** @description Whether a person must verify who they are before the tool runs. Null or absent: not set, so the level above applies, then the tool's own setting. Applied as a whole: a level that sets it replaces all of it. */
+        FirewallToolVerification: {
+            /** @description Null: not required. */
+            required?: boolean | null;
+            /** @description Every method listed must pass, in turn. Null: the policy's challenge methods, of which the first that works for this person is used. */
+            methods?: components["schemas"]["FirewallChallengeMethod"][] | null;
+            /** @description The company passphrase to ask for. Needed with PASSPHRASE (REQUIRED otherwise). */
+            passphraseId?: string | null;
+            /** @description How long a verification counts for this tool. Null: the policy's verifiedTtlMinutes. */
+            freshnessMinutes?: number | null;
+            /** @description The tool that checks what the caller typed. Needed with APP_RECORD (REQUIRED otherwise). */
+            verifierToolId?: string | null;
+            /** @description What the caller types. Needed with APP_RECORD (REQUIRED otherwise). */
+            verifyFields?: components["schemas"]["FirewallToolVerifyField"][] | null;
+            /** @description The tool argument the verified person's id always fills. Only with APP_RECORD (CONFLICT otherwise). */
+            subjectArg?: string | null;
+        } | null;
+        /** @description Whether the tool hands out sensitive records, and how they count towards the policy's disclosure limits. Null or absent: not set. Applied as a whole: a level that sets it replaces all of it. For a table, only sensitive can be set. */
+        FirewallToolSensitivity: {
+            /** @description Null: not sensitive. */
+            sensitive?: boolean | null;
+            /**
+             * @description CALL: one per call. RESULT_ITEMS: each item of the list at path. DISTINCT_VALUES: each different value at path. Null: CALL.
+             * @enum {string|null}
+             */
+            countBy?: "CALL" | "RESULT_ITEMS" | "DISTINCT_VALUES" | null;
+            /** @description Where the records are in the result, such as results or results[].employeeId. Needed unless countBy is CALL (REQUIRED otherwise). */
+            path?: string | null;
+            /** @description What one record is called, such as employee record. */
+            label?: string | null;
+        } | null;
+        /** @description Why a setting lowers protection, for each one that does: less than before, than the level above, or than what the firewall detected. Needed where the firewall is on (REQUIRED, at the reason). */
+        FirewallToolReasons: {
+            flags?: string | null;
+            untrustedSource?: string | null;
+            verification?: string | null;
+            sensitivity?: string | null;
+            skipCallScan?: string | null;
+            skipResultCheck?: string | null;
+        } | null;
+        /** @description How one tool, or one table, is protected. Each setting left null or absent isn't set at this level: the level above applies, then what the firewall detected. flags and untrustedSource are facts about the tool, so only the company policy can set them (INVALID_VALUE on an agent's or a named policy). Where the firewall is on, a setting that lowers protection needs a company admin and a reason. */
+        FirewallToolPolicy: {
+            /** @description Which tool. tool:<id>: an Autessa tool. mcp:<server id>::<tool>: a tool of an MCP server connected in Autessa. api::<tool> or api:<server>::<tool>: a tool of your own app, sent to the inspect API, with the name of its MCP server if it has one. table:<id>: an AutessaDB table. Each tool once per policy (DUPLICATE otherwise). */
+            tool: string;
+            /** @description The name when it was saved. For display only: it never decides which tool is meant. */
+            name?: string | null;
+            /** @description What the tool can do. Null: what the firewall detected. []: it only reads, or stays inside the company. */
+            flags?: components["schemas"]["FirewallToolFlag"][] | null;
+            /** @description Its results can carry text written by outsiders (a web page, an inbox, a document), so they are always checked. Null: what the firewall detected. */
+            untrustedSource?: boolean | null;
+            verification?: components["schemas"]["FirewallToolVerification"];
+            sensitivity?: components["schemas"]["FirewallToolSensitivity"];
+            /** @description Don't look for secrets and personal data in this tool's calls. Nothing else is skipped, and it's ignored after a prompt injection. */
+            skipCallScan?: boolean | null;
+            /** @description Don't check this tool's results for hidden instructions. Not for an untrusted source (CONFLICT), and it's ignored after a prompt injection. */
+            skipResultCheck?: boolean | null;
+            reasons?: components["schemas"]["FirewallToolReasons"];
+        };
+        /** @description Whether every tool call is scanned for secrets and personal data, or only calls that can leave the company. Null or absent: not set (every call). */
+        FirewallToolCallScanPolicy: {
+            /** @description false: only calls that can leave the company are scanned. After a prompt injection every call is scanned anyway. */
+            enabled?: boolean | null;
+            /** @description Why not every call is scanned. Needed when enabled is false (REQUIRED otherwise). */
+            reason?: string | null;
+        } | null;
+        /** @description A firewall policy's settings. The same shape is used for a policy as stored (only what was set: null or absent means not set, and the server's default applies) and fully resolved (effective: every field and section filled in). On a save, a section that is null or absent keeps what is stored; send {"enabled": false} to turn a check off. rules, checkToolResults, profile and safeReply work the same way: null keeps what is stored, [] (or "" for safeReply) clears it. The other top-level fields are written on every save, and one left out takes its default (mode keeps the stored mode). */
+        FirewallPolicy: {
+            agentSetting?: components["schemas"]["FirewallAgentSetting"] | null;
+            mode?: components["schemas"]["FirewallMode"] | null;
+            failMode?: components["schemas"]["FirewallFailMode"] | null;
+            profile?: components["schemas"]["FirewallProfile"] | null;
+            /** @description The tools the agent may call. Null: no limit. []: no tool may be called. */
+            toolAllowlist?: string[] | null;
+            /** @description Tools whose results are checked for hidden instructions before the model reads them, and "!name" for a tool never checked. Null: not set (on a save, keeps what is stored). []: none listed. */
+            checkToolResults?: string[] | null;
+            /** @description Host names data may be sent to without approval; a domain also allows its subdomains. Host names only: letters, digits and dashes in at least two labels, the last starting with a letter. No IP address, email address, port, scheme, path or wildcard. Null: no list. []: every destination needs approval. */
+            egressAllowlist?: string[] | null;
+            /** @description Most records one run may read. 0: no reads. Null: no limit. */
+            maxRowsReadPerRun?: number | null;
+            /** @description The prompt-injection score at or above which a message counts as an injection. */
+            injectionThreshold?: number | null;
+            judgeEnabled?: boolean | null;
+            /** @description An analytics table in this company that also receives each event. */
+            eventsTableId?: string | null;
+            /** @description What the end user is told on BLOCK or CHALLENGE. Null: the plain defaults. */
+            safeReply?: string | null;
+            voiceAuthenticity?: components["schemas"]["FirewallVoicePolicy"];
+            wordOfDay?: components["schemas"]["FirewallWordOfDayPolicy"];
+            challenge?: components["schemas"]["FirewallChallengePolicy"];
+            anomaly?: components["schemas"]["FirewallAnomalyPolicy"];
+            callerId?: components["schemas"]["FirewallCallerIdPolicy"];
+            socialEngineering?: components["schemas"]["FirewallSocialEngineeringPolicy"];
+            disclosure?: components["schemas"]["FirewallDisclosurePolicy"];
+            watermark?: components["schemas"]["FirewallWatermarkPolicy"];
+            toolDefinitions?: components["schemas"]["FirewallToolDefinitionsPolicy"];
+            toolResults?: components["schemas"]["FirewallToolResultsPolicy"];
+            sensitiveDataOut?: components["schemas"]["FirewallSensitiveDataOutPolicy"];
+            session?: components["schemas"]["FirewallSessionPolicy"];
+            scanEveryToolCall?: components["schemas"]["FirewallToolCallScanPolicy"];
+            /** @description How single tools and tables are protected, one entry each. Saved one entry at a time, never with the rest of the policy: a save of the whole policy that sends tools is refused, and so is an import, because the ids mean nothing in another company. A returned policy leaves them out, and policyVersion still changes when one of them does. */
+            tools?: components["schemas"]["FirewallToolPolicy"][] | null;
+            /** @description Company rules, top to bottom. Sent on save, it replaces the whole list; [] removes every rule and null keeps what is stored. */
+            rules?: components["schemas"]["FirewallRule"][] | null;
+        };
+        /** @description One problem with a policy. Any one refuses the save. */
+        FirewallPolicyIssue: {
+            /** @description The field, as a dotted path with list indexes, such as challenge.methods or rules[2].conditions[0].value. Empty for the whole policy. */
+            path: string;
+            /**
+             * @description Readers must accept a code they don't know. CONFLICT: the value disagrees with another field (named in related).
+             * @enum {string}
+             */
+            code: "REQUIRED" | "INVALID_TYPE" | "INVALID_VALUE" | "OUT_OF_RANGE" | "TOO_LONG" | "TOO_MANY" | "TOO_FEW" | "DUPLICATE" | "CONFLICT" | "NOT_FOUND" | "UNKNOWN_FIELD";
+            /** @description A plain-language sentence to show the person editing the policy. */
+            message: string;
+            /** @description Other fields involved, for CONFLICT. */
+            related?: string[] | null;
+            /** @description The limit that was crossed, for OUT_OF_RANGE, TOO_LONG, TOO_MANY and TOO_FEW. */
+            limit?: number | null;
+        };
+        /** @description A policy as the server returns it: as stored and fully resolved, in the same shape. Edit policy; show effective as placeholders. The inspect path and the SDKs use only effective. The response also carries the policy's settings as flat fields beside these, which the console reads today; they will be removed, so readers use policy and effective and accept fields they don't know. */
+        FirewallPolicyView: {
+            policyId?: string | null;
+            /** @description Set for an agent's policy. */
+            agentId?: string | null;
+            /** @description Set for a named API policy. No spaces. */
+            policyName?: string | null;
+            /** @description The version of the stored shape. */
+            schemaVersion: number;
+            /** @description Changes whenever the effective policy changes, including when the server's defaults change. Recorded on each event. */
+            policyVersion?: string | null;
+            /** Format: date-time */
+            updatedAt?: string | null;
+            policy: components["schemas"]["FirewallPolicy"];
+            effective: components["schemas"]["FirewallPolicy"];
+            /** @description Matches per rule id over the last 7 days. */
+            ruleMatchCounts?: {
+                [key: string]: number;
+            } | null;
+        } & {
+            [key: string]: unknown;
+        };
+        /** @description Why a policy save or import was refused: every problem found. Nothing is saved. */
+        FirewallPolicyErrors: {
+            errors: components["schemas"]["FirewallPolicyIssue"][];
+        };
+        /** @description Reserved. An outside check's result sent with an inspect step. Not accepted yet: the server ignores signals on an inspect request until the feature ships. */
+        FirewallSignal: {
+            name: string;
+            score?: number | null;
+            label?: string | null;
+        };
+        /** @description One thing to do with the step. Follow a list of instructions in order. If any type in the list is one you don't know, treat the whole step as BLOCK. */
+        FirewallInstruction: {
+            /**
+             * @description pass: go on. replace: show text to the person instead. hold: wait for the outcome of id. stop_turn: end the turn without calling the model. tombstone: keep text in the history in place of the message. withhold_tools: don't give the model the tools listed. synthetic_tool_result: give the model text as the tool's result, so the call and its result stay paired.
+             * @enum {string}
+             */
+            type: "pass" | "replace" | "hold" | "stop_turn" | "tombstone" | "withhold_tools" | "synthetic_tool_result";
+            /** @description replace, tombstone and synthetic_tool_result: the text to use. It never says which check stopped the step. */
+            text?: string;
+            /** @description hold: what to wait for. VERIFY: the challenge ID. APPROVE: the approval ID. */
+            id?: string;
+            /**
+             * @description hold: VERIFY waits for the person to verify, APPROVE for an admin's decision.
+             * @enum {string}
+             */
+            kind?: "VERIFY" | "APPROVE";
+            /** @description hold: what to do instead of the whole list when you can't wait. Always the same as BLOCK at this phase. An approval given later still counts when the same call is made again. */
+            otherwise?: components["schemas"]["FirewallInstruction"][];
+            /** @description withhold_tools: the tools, as server/name (the name alone when it has no server). */
+            tools?: string[];
+        } & {
+            [key: string]: unknown;
+        };
+        /**
+         * @description A check the firewall can run. Readers must accept a name they don't know: the list grows as checks are added.
+         * @enum {string}
+         */
+        FirewallCheckId: "TOOL_ALLOWLIST" | "EGRESS" | "ROWS_READ" | "SECRETS" | "PERSONAL_DATA" | "LOOP" | "WITHHELD_TOOL" | "CALLER_ID" | "DISCLOSURE" | "SENSITIVE_DATA_OUT" | "VERIFICATION" | "TOOL_DEFINITIONS" | "TOOL_PINS" | "COMPANY_RULES" | "INJECTION" | "TOOL_DEFINITION_REVIEW" | "ANOMALY" | "SOCIAL_ENGINEERING" | "VOICE" | "WATERMARK" | "REVIEWER";
+        /**
+         * @description Why a check didn't run. NEED_NOT_MET: the step had nothing for it (no audio, no known person). NOT_IN_PROFILE: the profile leaves it out. DISABLED: the policy or the tool's settings turn it off. NOT_CONFIGURED: the policy turns it on, but the server has no model for it; the policy's failMode then applies. SHORT_CIRCUITED: the step was already certain to be blocked. OVER_LIMIT: there was more to read than the check reads in full. A skipped check never counts as passed.
+         * @enum {string}
+         */
+        FirewallSkipReason: "NEED_NOT_MET" | "NOT_IN_PROFILE" | "DISABLED" | "NOT_CONFIGURED" | "SHORT_CIRCUITED" | "OVER_LIMIT";
+        /**
+         * @description How a check failed. The policy's failMode then applies.
+         * @enum {string}
+         */
+        FirewallCheckFailure: "ERROR" | "TIMEOUT";
+        /** @description A check that didn't run to the end on this step. */
+        FirewallCheckResult: {
+            check: components["schemas"]["FirewallCheckId"];
+            /**
+             * @description SKIPPED: it had no reason or no way to run; see skipReason. FAILED: it should have run and couldn't; see failure. Neither counts as passed.
+             * @enum {string}
+             */
+            status: "SKIPPED" | "FAILED";
+            skipReason?: components["schemas"]["FirewallSkipReason"];
+            failure?: components["schemas"]["FirewallCheckFailure"];
+        } & {
+            [key: string]: unknown;
+        };
         ExportResponse_Draft: {
             deprecationWarnings?: string[];
             errors?: string[];
@@ -9556,6 +10089,42 @@ export interface operations {
                 };
                 content: {
                     "*/*": components["schemas"]["ChallengeStartResponse"];
+                };
+            };
+            /** @description SESSION_NOT_SIGNED: sessionId starts like a signed session id but isn't a complete one. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description The signed session id was refused; errorCode says why. SESSION_INVALID: it wasn't made for this company and this subjectId, or it is dated in the future. SESSION_EXPIRED: it is more than 8 days old or its secret was replaced; start the conversation's session again and it carries on. SESSION_SUBJECT_MISMATCH: the conversation belongs to another subjectId; start a new one. SESSION_NEEDS_SUBJECT: the session was signed without a subjectId, so nobody can be verified in it. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description SESSION_RATE_LIMITED: too many new sessions for this person or company. Use one session per conversation. */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description SESSION_CHECK_UNAVAILABLE: the session id can't be checked right now. Nothing was inspected, so treat the step as blocked and try again. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
                 };
             };
         };
@@ -9680,6 +10249,42 @@ export interface operations {
                 };
                 content: {
                     "*/*": components["schemas"]["InspectResponse"];
+                };
+            };
+            /** @description The request is invalid. An unknown top-level field is refused: the error names it and, when it is close to a real field or a common alias, suggests it ("Unknown field `toolArgs`. Did you mean `args`?"); otherwise it lists the fields inspect takes. Only top-level fields are checked: anything inside args or result is yours. SESSION_NOT_SIGNED: sessionId starts like a signed session id but isn't a complete one. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description The signed session id was refused; errorCode says why. SESSION_INVALID: it wasn't made for this company and this subjectId, or it is dated in the future. SESSION_EXPIRED: it is more than 8 days old or its secret was replaced; start the conversation's session again and it carries on. SESSION_SUBJECT_MISMATCH: the conversation belongs to another subjectId; start a new one. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description SESSION_RATE_LIMITED: too many new sessions for this person or company. Use one session per conversation. */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description SESSION_CHECK_UNAVAILABLE: the session id can't be checked right now. Nothing was inspected, so treat the step as blocked and try again. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
                 };
             };
         };
@@ -13966,6 +14571,126 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ModelTurnError"];
+                };
+            };
+        };
+    };
+    clearFirewallSession: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ClearSessionRequest"];
+            };
+        };
+        responses: {
+            /** @description Cleared. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ClearSessionResponse"];
+                };
+            };
+            /** @description conversationRef is missing or longer than 128 characters, parts is empty or names an unknown part, or reason isn't 3 to 500 characters. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @description What was wrong, in plain words. */
+                        errors?: string[];
+                    };
+                };
+            };
+            /** @description Not a company admin. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @description What was wrong, in plain words. */
+                        errors?: string[];
+                    };
+                };
+            };
+            /** @description The firewall's session store is unavailable, so nothing was cleared ("Firewall state can't be cleared right now: the session store is unavailable. Try again."), or the clear was only partly done. Trying again is safe. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @description What was wrong, in plain words. */
+                        errors?: string[];
+                    };
+                };
+            };
+        };
+    };
+    startSession: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SessionStartRequest"];
+            };
+        };
+        responses: {
+            /** @description The session id. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SessionStartResponse"];
+                };
+            };
+            /** @description conversationId is missing, or errorCode says what is wrong with it: CONVERSATION_ID_PLACEHOLDER, CONVERSATION_ID_TOO_SHORT or CONVERSATION_ID_TOO_LONG. Or subjectId is too long, or environment is unknown. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description SESSION_SUBJECT_MISMATCH: the conversation belongs to another subjectId; start a new one. Or the key lacks AAF_SESSION_START. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description SESSION_RATE_LIMITED: too many session starts for this person or company. Keep the id until expiresAt. */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description SESSION_CHECK_UNAVAILABLE: a session can't be started right now. Try again. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
                 };
             };
         };

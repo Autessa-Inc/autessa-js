@@ -13,8 +13,8 @@ describe('inspect reasons and approval ID', () => {
     const held = { action: 'REQUIRE_APPROVAL', enforced: true, reasons: ['EXFIL_HOST'], eventId: 'evt_approval_1' };
     const mock = mockFetch([{ json: held }, { json: held }]);
     const fw = make(mock);
-    const first = await fw.checkToolCall('conv-1', 'send_email', { to: 'a@example.test' });
-    const retry = await fw.checkToolCall('conv-1', 'send_email', { to: 'a@example.test' });
+    const first = await fw.checkToolCall('aafs1.test.signed.1.sig', 'send_email', { to: 'a@example.test' });
+    const retry = await fw.checkToolCall('aafs1.test.signed.1.sig', 'send_email', { to: 'a@example.test' });
     expect(first.eventId).toBe('evt_approval_1');
     expect(retry.eventId).toBe(first.eventId);
     expect(stops(first)).toBe(true);
@@ -26,11 +26,26 @@ describe('inspect reasons and approval ID', () => {
       { json: { action: 'BLOCK', enforced: true, reasons: ['APPROVAL_REJECTED'], eventId: 'evt_approval_1' } },
     ]);
     const fw = make(mock);
-    const withheld = await fw.checkToolCall('conv-1', 'export_notes', {});
+    const withheld = await fw.checkToolCall('aafs1.test.signed.1.sig', 'export_notes', {});
     expect(withheld.reasons).toEqual(['TOOL_WITHHELD']);
     expect(stops(withheld)).toBe(true);
-    const rejected = await fw.checkToolCall('conv-1', 'send_email', { to: 'a@example.test' });
+    const rejected = await fw.checkToolCall('aafs1.test.signed.1.sig', 'send_email', { to: 'a@example.test' });
     expect(rejected.reasons).toEqual(['APPROVAL_REJECTED']);
     expect(stops(rejected)).toBe(true);
+  });
+
+  it('a reason this version does not know passes through, and the action still decides', async () => {
+    const reasons = ['SENSITIVE_DATA_OUT', 'A_REASON_ADDED_LATER'];
+    const findings = reasons.map((code) => ({ code }));
+    const fw = make(mockFetch([
+      { json: { action: 'FLAG', enforced: true, reasons, findings } },
+      { json: { action: 'BLOCK', enforced: true, reasons, findings } },
+    ]));
+    const flagged = await fw.checkToolCall('aafs1.test.signed.1.sig', 'post_message', {});
+    expect(flagged.reasons).toEqual(reasons);
+    expect(stops(flagged)).toBe(false);
+    const blocked = await fw.checkToolCall('aafs1.test.signed.1.sig', 'post_message', {});
+    expect(blocked.reasons).toEqual(reasons);
+    expect(stops(blocked)).toBe(true);
   });
 });

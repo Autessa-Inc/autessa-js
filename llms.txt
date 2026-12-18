@@ -35,7 +35,7 @@ Install: `npm install @autessa/sdk` (every feature), one feature such as `npm in
 - Server: https://api.autessa.com, or AUTESSA_BASE_URL.
 - Agent Cards (@autessa/cards): give a model only modelSummary(request) or the adapters' card tools; cardDetails() is for checkout code only and never goes to a model or a log.
 - Bank accounts (@autessa/bank, scripts' bank.* and payments.*): a bank connection is a normal connector. People connect banks only on the Connectors tab; no SDK, CLI or script can link a bank or read its token. A caller uses the connections shared with its person, its app (connector.shareWithApp) or the company, the same rule as connector.getAuth; anything else answers CONNECTOR_NOT_FOUND. Scripts find connections with connector.listConnectors() and apps with Bank.list(). Full account numbers (bank.authNumbers) and moving money (payments.*) are script calls, never API calls.
-- A new account has no firewall policy, so the firewall reports (FLAG) and stops nothing until a policy is set to Enforce. Act on a verdict with stops(verdict), which is false in monitor mode.
+- Until your company has a firewall policy, the firewall checks nothing: the action is ALLOW and `warnings` says so. Give every check your own conversation id (8 bytes or more, not a placeholder) and follow `decide(verdict)`.
 
 ## Related
 - All Autessa open source: https://autessa-inc.github.io/ (llms.txt: https://autessa-inc.github.io/llms.txt)

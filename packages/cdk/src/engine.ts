@@ -13,7 +13,7 @@ import {
   type ManifestV2,
   type PollOptions,
 } from '@autessa/core';
-import { CONFIG_FILES, checkVariables, deployKeyFor, loadProject, loadStages, resolveTargets, TENANT_HEADER, type ProjectContext, type Target } from './config';
+import { CONFIG_FILES, checkVariables, deployKeyFor, loadListing, loadProject, loadStages, resolveTargets, TENANT_HEADER, type ListingFile, type ListingRelease, type ProjectContext, type Target } from './config';
 import { summarize, type DiffSummary } from './diff';
 import { setStrictShake } from './shake';
 import { beforeDeploy } from './harness/tests';
@@ -455,6 +455,66 @@ export async function deployments(opts: EngineOptions & { limit?: number } = {})
     out.push({ target, deployments: list });
   }
   return out;
+}
+
+export interface PublishOptions extends EngineOptions {
+  /** Semantic version, e.g. 1.2.0. Publishing a version the listing already has changes nothing. Default: 1.0.0, then the next patch. */
+  version?: string;
+  changelog?: string;
+  /** draft (default): private to the company's listing editors; company: shown to the company; review: submitted for review. */
+  release?: ListingRelease;
+  /** Notes for the reviewers (release review). */
+  notes?: string;
+  /** The listing; default autessa.listing.yaml in the project folder. */
+  listing?: ListingFile;
+}
+
+export interface PublishResponse {
+  templateId?: string;
+  slug?: string;
+  version?: string;
+  created?: boolean;
+  unchanged?: boolean;
+  release?: string;
+  reviewStatus?: string;
+  deploymentId?: string;
+  resourceCount?: number;
+  warnings?: string[];
+}
+
+const RELEASES: readonly ListingRelease[] = ['draft', 'company', 'review'];
+
+/**
+ * Publishes what a stage has deployed as a version of the company's Marketplace listing (autessa.listing.yaml): the
+ * listing is created the first time, then gets a new version each time. Needs the stage's deploy key with the
+ * MARKETPLACE_PUBLISH scope. One stage only: a fanout group is many tenants, and a listing comes from one.
+ */
+export async function publish(opts: PublishOptions = {}): Promise<{ target: Target; result: PublishResponse }> {
+  if (opts.fanout || !opts.stage) throw new Error('publish takes one --stage (the stage whose last deploy becomes the listing version).');
+  if (opts.release !== undefined && !RELEASES.includes(opts.release)) throw new Error(`release must be draft, company or review, not "${opts.release}".`);
+  if (opts.version !== undefined && !/^\d{1,6}\.\d{1,6}\.\d{1,6}$/.test(opts.version)) throw new Error(`version must look like 1.2.0, not "${opts.version}".`);
+  const listing = opts.listing ?? loadListing(opts.projectDir ?? '.');
+  const [{ target, client }] = clientsFor(targetsOf(opts), opts) as [{ target: Target; client: AutessaClient }];
+  const project = await projectNameOf(opts, target);
+  const body = {
+    stage: target.stage,
+    ...(project ? { project } : {}),
+    slug: listing.slug,
+    ...(listing.name !== undefined ? { name: listing.name } : {}),
+    ...(listing.description !== undefined ? { description: listing.description } : {}),
+    ...(listing.longDescription !== undefined ? { longDescription: listing.longDescription } : {}),
+    ...(listing.tags !== undefined ? { tags: listing.tags } : {}),
+    ...(listing.thumbnail !== undefined ? { thumbnailUrl: listing.thumbnail } : {}),
+    ...(listing.screenshots !== undefined ? { previewImageUrls: listing.screenshots } : {}),
+    ...(listing.audience !== undefined ? { audience: listing.audience } : {}),
+    ...(opts.version ? { version: opts.version } : {}),
+    ...(opts.changelog ? { changelog: opts.changelog } : {}),
+    release: (opts.release ?? 'draft').toUpperCase(),
+    ...(opts.notes ? { submissionNotes: opts.notes } : {}),
+  };
+  opts.log?.(`publish ${target.label} as ${listing.slug}${opts.version ? ` ${opts.version}` : ''}`);
+  const result = await client.post<PublishResponse>('/clients/deploy/marketplace/publish', body, { headers: deploySourceHeaders(opts) });
+  return { target, result };
 }
 
 export interface PullOptions extends EngineOptions {

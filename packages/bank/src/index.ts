@@ -7,8 +7,8 @@
  * shared with the whole company. This package reads the connections the caller may use
  * (`/autessa_poweruser/connectors/bank/*`) and the transfers on them (`/autessa_poweruser/payments/transfers/*`).
  *
- * Any credential that acts as a person works: an app credential (as its signed-in member, or as its visitor) or an
- * API key (as its owner). A connection the caller may not use answers CONNECTOR_NOT_FOUND, as a missing one does.
+ * Any credential that acts as a person works: an app credential (as its signed-in member, or as its visitor) or a
+ * poweruser key (as its owner). A connection the caller may not use answers CONNECTOR_NOT_FOUND, as a missing one does.
  *
  * Full account numbers (`bank.authNumbers`) and moving money (`payments.*`) are script calls, never on this API.
  */
@@ -63,6 +63,12 @@ export interface BankTransaction {
   merchantName: string | null;
   pending: boolean;
   category: string | null;
+  /** The bank's raw description of the transaction. */
+  originalDescription: string | null;
+  /** Owner of the account the transaction is on, if the bank reports one. */
+  accountOwner: string | null;
+  /** Name of the first counterparty (merchant, payer or payee). */
+  counterparty: string | null;
 }
 
 export interface BankTransactionsPage {
@@ -198,9 +204,16 @@ export class Bank {
     return this.call('accounts', { connectorId: connector(connectorId), ...(opts.refresh ? { refresh: true } : {}) });
   }
 
-  /** Live balances, for every account or only `accountIds`. */
-  async balances(connectorId: ConnectorId, opts: { accountIds?: string[] } = {}): Promise<BankBalance[]> {
-    return this.call('balances', { connectorId: connector(connectorId), ...(opts.accountIds ? { accountIds: opts.accountIds } : {}) });
+  /**
+   * Balances as of the bank's last refresh, for every account or only `accountIds`. `live: true` asks the bank now:
+   * it is slower and billed per call, so use it only when the latest number matters.
+   */
+  async balances(connectorId: ConnectorId, opts: { accountIds?: string[]; live?: boolean } = {}): Promise<BankBalance[]> {
+    return this.call('balances', {
+      connectorId: connector(connectorId),
+      ...(opts.accountIds ? { accountIds: opts.accountIds } : {}),
+      ...(opts.live ? { live: true } : {}),
+    });
   }
 
   /**

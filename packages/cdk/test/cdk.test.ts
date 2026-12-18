@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createHash } from 'node:crypto';
 import type { PreviewResponse } from '@autessa/core';
-import { AutessaError } from '@autessa/core';
+import { AutessaError, VERSION } from '@autessa/core';
 import {
   Agent,
   ApiKeyScope,
@@ -51,6 +51,8 @@ import {
   deploy,
   agentsToRepublish,
   rollback,
+  publish,
+  loadListing,
   deployments,
   pull,
   loadStages,
@@ -679,7 +681,7 @@ describe('engine', () => {
     expect(form.get(h)).toBeInstanceOf(Blob);
     const preview = mock.calls[2]!;
     expect(preview.headers['authorization']).toBe('dk_dev');
-    expect(preview.headers['user-agent']).toBe('autessa-js/0.1.0 (deploy)');
+    expect(preview.headers['user-agent']).toBe(`autessa-js/${VERSION} (deploy)`);
     expect((preview.body as any).stage).toBe('dev');
     expect((preview.body as any).prune).toBe(false);
     // The server substitutes the stage's variables; placeholders go as {{name}}.
@@ -912,6 +914,40 @@ resources:
     expect(mock2.calls[0]!.url.searchParams.get('stage')).toBe('dev');
   });
 
+  it('publish sends the stage and autessa.listing.yaml with the stage key', async () => {
+    const dir = yamlProject();
+    writeFileSync(join(dir, 'autessa.listing.yaml'), 'slug: support-desk\nname: Support desk\ntags: [support]\nthumbnail: https://img.example.test/c.png\naudience: ORGANIZATION\n');
+    const mock = mockFetch((call: RecordedCall) =>
+      call.url.pathname === '/clients/deploy/marketplace/publish'
+        ? { json: { templateId: 'tpl1', slug: 'support-desk', version: '1.2.0', created: true, reviewStatus: 'PENDING_REVIEW' } }
+        : { status: 404, json: { errors: ['unexpected'] } });
+    const { target, result } = await publish({ projectDir: dir, stage: 'prod', env: ENV, fetch: mock.fetch, version: '1.2.0', changelog: 'New tools', release: 'review', notes: 'Please look' });
+    expect(target.stage).toBe('prod');
+    expect(result.created).toBe(true);
+    expect(mock.calls).toHaveLength(1);
+    expect(mock.calls[0]!.headers['authorization']).toBe('dk_prod');
+    expect(mock.calls[0]!.body).toEqual({
+      stage: 'prod', project: 'support-desk', slug: 'support-desk', name: 'Support desk', tags: ['support'],
+      thumbnailUrl: 'https://img.example.test/c.png', audience: 'ORGANIZATION', version: '1.2.0', changelog: 'New tools',
+      release: 'REVIEW', submissionNotes: 'Please look',
+    });
+  });
+
+  it('publish refuses what the server would refuse, before any call', async () => {
+    const dir = yamlProject();
+    const mock = mockFetch(() => ({ status: 500, json: {} }));
+    await expect(publish({ projectDir: dir, stage: 'prod', env: ENV, fetch: mock.fetch })).rejects.toThrow(/No autessa.listing.yaml/);
+    writeFileSync(join(dir, 'autessa.listing.yaml'), 'slug: Bad Slug\n');
+    await expect(publish({ projectDir: dir, stage: 'prod', env: ENV, fetch: mock.fetch })).rejects.toThrow(/slug must be/);
+    writeFileSync(join(dir, 'autessa.listing.yaml'), 'slug: ok-slug\nprice: 5\n');
+    expect(() => loadListing(dir)).toThrow(/unknown field "price"/);
+    writeFileSync(join(dir, 'autessa.listing.yaml'), 'slug: ok-slug\n');
+    await expect(publish({ projectDir: dir, fanout: 'customers', env: ENV, fetch: mock.fetch })).rejects.toThrow(/one --stage/);
+    await expect(publish({ projectDir: dir, stage: 'prod', env: ENV, fetch: mock.fetch, version: 'v2' })).rejects.toThrow(/version must look like/);
+    await expect(publish({ projectDir: dir, stage: 'prod', env: ENV, fetch: mock.fetch, release: 'public' as never })).rejects.toThrow(/release must be/);
+    expect(mock.calls).toHaveLength(0);
+  });
+
   it('pull writes autessa.yaml (or autessa.pulled.yaml) and downloads sources without the key', async () => {
     const dir = tmpProject({ 'autessa.stages.yaml': STAGES });
     const mock = fakeServer();
@@ -990,7 +1026,7 @@ describe('CLI', () => {
   it('help, version, usage errors', async () => {
     const a = io('.');
     expect(await runCli(['--version'], a.io)).toBe(0);
-    expect(a.out[0]).toBe('0.1.0');
+    expect(a.out[0]).toBe('0.2.0');
     expect(await runCli([], a.io)).toBe(2);
     expect(await runCli(['help'], a.io)).toBe(0);
     expect(await runCli(['nope'], a.io)).toBe(2);
