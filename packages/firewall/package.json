@@ -1,6 +1,6 @@
 {
   "name": "@autessa/firewall",
-  "version": "0.2.1",
+  "version": "0.2.2",
   "description": "Autessa AI Application Firewall: inspect prompts, tool calls and replies, and run caller challenges.",
   "license": "Apache-2.0",
   "author": "Autessa, Inc.",
@@ -35,7 +35,7 @@
     "build": "tsup",
     "typecheck": "tsc -p tsconfig.json"
   },
-  "dependencies": { "@autessa/core": "^0.2.1" },
+  "dependencies": { "@autessa/core": "^0.2.2" },
   "peerDependencies": { "yaml": "^2.0.0" },
   "peerDependenciesMeta": { "yaml": { "optional": true } }
 }

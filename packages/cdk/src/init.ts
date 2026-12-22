@@ -126,7 +126,7 @@ cases:
         diff: 'autessa-cdk diff --stage dev',
         deploy: 'autessa-cdk deploy --stage dev',
       },
-      devDependencies: { '@autessa/cdk': '^0.2.1' },
+      devDependencies: { '@autessa/cdk': '^0.2.2' },
     }, null, 2)}\n`,
     '.gitignore': '.autessa/\nnode_modules/\n.env.test\n',
     'README.md': `# ${name}

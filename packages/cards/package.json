@@ -1,6 +1,6 @@
 {
   "name": "@autessa/cards",
-  "version": "0.2.1",
+  "version": "0.2.2",
   "description": "Autessa Agent Cards: let an AI agent ask to pay, wait for the decision, and use the approved card or bill payment without the card number ever reaching the model.",
   "license": "Apache-2.0",
   "author": "Autessa, Inc.",
@@ -30,7 +30,7 @@
     "build": "tsup",
     "typecheck": "tsc -p tsconfig.json"
   },
-  "dependencies": { "@autessa/core": "^0.2.1" },
+  "dependencies": { "@autessa/core": "^0.2.2" },
   "peerDependencies": { "playwright": ">=1.30" },
   "peerDependenciesMeta": { "playwright": { "optional": true } }
 }

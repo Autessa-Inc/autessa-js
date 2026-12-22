@@ -1,6 +1,6 @@
 {
   "name": "@autessa/redact",
-  "version": "0.2.1",
+  "version": "0.2.2",
   "description": "Autessa SecurePass: redact card numbers and personal data from call recordings, including chunked uploads.",
   "license": "Apache-2.0",
   "author": "Autessa, Inc.",
@@ -26,5 +26,5 @@
     "build": "tsup",
     "typecheck": "tsc -p tsconfig.json"
   },
-  "dependencies": { "@autessa/core": "^0.2.1" }
+  "dependencies": { "@autessa/core": "^0.2.2" }
 }
