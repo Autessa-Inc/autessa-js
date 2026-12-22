@@ -13,7 +13,7 @@ import { beforeDeploy } from './harness/tests';
 import type { Finding } from './harness/core/checks';
 
 /** The deploy action the written workflow uses, pinned by commit like the projects that use it. */
-export const DEPLOY_ACTION = 'Autessa-Inc/autessa-deploy-action@df8c96ada7338481ca3f7f505446c98488bb40dd';
+export const DEPLOY_ACTION = 'Autessa-Inc/autessa-deploy-action@099af485970a77a56ea018402b073735fe4d3ca7';
 const CHECKOUT_ACTION = 'actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2';
 
 /** Written to autessa.stages.yaml when the stage isn't in one already and no --tenant is given. */

@@ -1,4 +1,4 @@
-import { cpSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { cpSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
@@ -466,6 +466,21 @@ describe('autessa-cdk dev', () => {
       await fetch(`${base}__autessa/actor`, { method: 'POST', body: JSON.stringify({ id: 'ben' }) });
       expect((await call()).found).toBe(false);
       expect((await fetch(`${base}..%2f..%2fautessa.yaml`)).status).not.toBe(500);
+    } finally {
+      await server.close();
+      rmSync(d, { recursive: true, force: true });
+    }
+  });
+
+  it('serves apps listed under resources.customApps, as build takes them', async () => {
+    const d = mkdtempSync(join(tmpdir(), 'autessa-dev-'));
+    mkdirSync(join(d, 'web'));
+    writeFileSync(join(d, 'web', 'index.html'), '<html><head></head><body>old place</body></html>');
+    writeFileSync(join(d, 'autessa.yaml'), 'metadata: { name: desk }\nresources:\n  customApps:\n    - { logicalId: Web, name: Web, dir: web }\n');
+    const server = await startDev({ projectDir: d, port: 5497 });
+    try {
+      expect(server.apps.map((a) => a.logicalId)).toEqual(['Web']);
+      expect(await (await fetch(server.apps[0]!.url)).text()).toContain('old place');
     } finally {
       await server.close();
       rmSync(d, { recursive: true, force: true });

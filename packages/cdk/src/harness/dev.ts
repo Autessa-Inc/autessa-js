@@ -120,7 +120,9 @@ function appsOf(loaded: Awaited<ReturnType<typeof loadForHarness>>['loaded']): A
       return { logicalId: r.logicalId, dir: p.dir, ...(p.outDir ? { outDir: p.outDir } : {}) };
     });
   }
-  const list = (loaded.doc['apps'] ?? []) as Array<{ logicalId: string; dir?: string; outDir?: string }>;
+  // `build` takes apps from resources.customApps (their old place) too.
+  const old = (loaded.doc['resources'] as { customApps?: unknown } | undefined)?.customApps;
+  const list = [...((loaded.doc['apps'] ?? []) as unknown[]), ...(Array.isArray(old) ? old : [])] as Array<{ logicalId: string; dir?: string; outDir?: string }>;
   return list.filter((a) => a.dir).map((a) => ({ logicalId: a.logicalId, dir: a.dir!, ...(a.outDir ? { outDir: a.outDir } : {}) }));
 }
 
