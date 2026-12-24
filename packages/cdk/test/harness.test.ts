@@ -439,7 +439,7 @@ describe('autessa-cdk dev', () => {
   it('serves an app with a picker, and tools run as the picked person', async () => {
     const d = project();
     const yaml = await import('node:fs').then((fs) => fs.readFileSync(join(d, 'autessa.yaml'), 'utf8'));
-    writeFileSync(join(d, 'autessa.yaml'), yaml.replace('permissions:\n', 'apps:\n  - { logicalId: Portal, name: Portal, dir: web }\npermissions:\n'));
+    writeFileSync(join(d, 'autessa.yaml'), yaml.replace(/permissions:\r?\n/, 'apps:\n  - { logicalId: Portal, name: Portal, dir: web }\npermissions:\n'));
     cpSync(join(d, 'tests'), join(d, 'web'), { recursive: true });
     writeFileSync(join(d, 'web', 'index.html'), '<html><head><title>x</title></head><body>hello</body></html>');
     writeFileSync(join(d, 'autessa.dev.yaml'), [
@@ -450,7 +450,7 @@ describe('autessa-cdk dev', () => {
       '  - { id: owner, label: Owner, as: null }',
       '  - { id: ben, label: Ben, as: { role: Customer, user: { email: ben@example.test } } }',
     ].join('\n'));
-    const server = await startDev({ projectDir: d, port: 5499 });
+    const server = await startDev({ projectDir: d, port: 5499, env: {} });
     try {
       const base = server.apps[0]!.url;
       const page = await (await fetch(`${base}some/route`)).text();

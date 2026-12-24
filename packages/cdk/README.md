@@ -103,6 +103,7 @@ A deploy that widens access, like this grant, stops after the preview until you 
 | `diff --stage X` | Shows what a deploy would change. Marks **WIDENS ACCESS**, **WILL PURCHASE**, **ADOPT** and **DELETES DATA** |
 | `deploy --stage X` | Applies the project, waits for it to finish, then names the agents to publish again so they run the changed tools |
 | `rollback --stage X` | Goes back to the previous deployment |
+| `remove --stage X` | Removes the whole project from the stage: previews every step (**DELETES DATA** on tables deleted with their rows), asks you to type the project's name (or `--confirm <project>`), then removes it |
 | `pull --stage X` | Exports a tenant into project files |
 | `adopt-app <app> --stage X` | Brings an app built in the web app under a repo |
 

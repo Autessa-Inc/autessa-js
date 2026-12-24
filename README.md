@@ -1362,7 +1362,8 @@ Every resource is a **construct**: `new <Construct>(project, logicalId, props)`.
 
 | Construct | What it is | Main props |
 |---|---|---|
-| `Table` | An AutessaDB table | `columns` (name, type such as `SHORT_TEXT` or `LONG_TEXT`, nullable, default, indexed, masked, sensitive, options, comment), `indexes`, `rowLevelSecurity`, `knowledgeBase`, `vectorize` (columns made searchable), `appendOnly`, `tags` |
+| `AnalyticsTable` | An analytics table, for large volumes of events queried with SQL | `columns` (name, type such as `STRING`, `LONG`, `TIMESTAMPTZ`, `IP`, `STRUCT`, `ARRAY` or `MAP`, nullable, masked, comment, pii, unit, synonyms, sourceName), `partitionBy`, `sortBy`, `sqlName`, `rowLevelSecurity` |
+| `Table` | An AutessaDB table | `columns` (name, type such as `SHORT_TEXT` or `LONG_TEXT`, nullable, default, indexed, masked (setting it on an existing column seals its values in the background; a masked column can't be unmasked), sensitive, options, comment), `indexes`, `rowLevelSecurity`, `knowledgeBase`, `vectorize` (columns made searchable), `appendOnly`, `roleOnly` (nobody without a role sees its rows), `tags` |
 | `Type` | A shared AutessaScript type, kept in the company's script library | `source: 'types/x.as'` or an inline `script`, `name`, `description` |
 | `Tool` | An AutessaScript tool | `source: 'tools/x.as'`, `description`, `inputSchema` (its properties become the tool's arguments; `required` lists the ones the agent must pass), `outputSchema`, `secrets`, `authGate` |
 | Saved payment tools | Four small tools: save a payment method link, list, revoke, charge a saved method | `saveMethodLinkTool`, `listMethodsTool`, `revokeMethodTool`, `chargeSavedMethodTool`, each with `inputs` (optional arguments) and `fixed` (a value callers can't change, such as `connectorId`) |
@@ -1374,10 +1375,21 @@ Every resource is a **construct**: `new <Construct>(project, logicalId, props)`.
 | `App` | A React app, hosted and published by Autessa | `dir`, `entry`, `outDir` (a static site built locally with `npm run build`), `customDomain`, `auth` (`COMPANY_MEMBERS`, `PUBLIC`, `CUSTOM_AUTH` or `TOKEN`), `grants` (the tools, agents, managers and tables its visitors may reach) |
 | `PhoneNumber` | A company phone number and where its calls go | an existing `number` (E.164) or a `requirement { country, areaCode, capabilities }`; `routing: { agent } or { externalAgent: {...} }`; `voice`; `greeting` |
 | `FirewallPolicy` | Named firewall settings shared between agents | `policy` (for example `mode`, `failMode`, `injectionThreshold`, `rules`). An unknown setting name is refused with the list of valid ones |
-| `Role` | Which table rows people see | `name`, `assignments`, `permissions` (`<table>_READ`, `<table>_WRITE`, or `TABLE_READ` / `TABLE_WRITE` for every table). Not a company role, so it can't be a grant's principal |
+| `Role` | Which table rows people see | `name`, `assignments`, `members` (the people in a `roleOnly` project table), `permissions` (`<table>_READ`, `<table>_WRITE`, or `TABLE_READ` / `TABLE_WRITE` for every table). Not a company role, so it can't be a grant's principal |
 | `Grant` | Access to a resource | `principal`: `{ companyRole }`, `{ group }` (a team), `{ member }` (an email) or `{ company: true }`; `resource`; `level` `VIEW`, `USE`, `EDIT`, `ADMIN` (`READ`, `WRITE`, `PUBLISH` for tables and apps) |
 | `ApiKeyScope` | Which resources an existing API key can reach | the key's `name`, resources and levels |
 | `AppKey` | A scoped key a deploy makes and seals in a Secret; nobody sees the value | `secretName`, `allowedHosts`, `boundTools`, `scopes`, `rateLimitPerMinute`, `rateLimitPerDay`, `rotation` (change it to make a new key) |
+| `WorkQueue` | A queue for work that runs in the background; name it with `queue.idRef` | `runtime` (`WORKER` or `LAMBDA`, fixed once it exists), `maxConcurrency` (a starting value: the tenant's own value stays), `maxAttempts`, `timeoutSeconds`, `stages`, `pauseForUpgrades` (hold it during a deploy and its upgrade steps), `workers` (`STANDARD`, `INTAKE` or `MODEL_CALLS`), `staleAfterUpgrade` (work queued before a deploy that changed its tools or agents completes without running, as `{ skipped: 'STALE_AFTER_UPGRADE' }`), `refuseWhileUpdateRequired` (default true: new work is refused with HTTP 409 `APP_UPDATE_REQUIRED` while a required update or step is pending) |
+| `UpgradeStep` | A change to a tenant's existing data that runs once, after the deploy. Steps run in the order you declare them | `tool`, called a page at a time with `{ stepId, cursor }`; it returns `{ done: true }` or the next `{ cursor }`. `background` (queues don't wait for it), `newTenants` (run on a first deploy too), `required` (the project's queues take no new work until it is done; a failed one shows in the app's update status) |
+| `LiveCount` | Counts of a table's rows, kept current as rows change. Aggregate calls that count by these columns answer from it | `table`, `columns` (up to 12; `{ column, only }` for one with many values). At most 10 per table |
+| `ChangeLog` | Keeps every change to some columns of a table: old and new value, who and when. Entries can't be edited or deleted | `table`, `columns`. One per table |
+| `BucketFeed` | What to do with files that arrive in a bucket the company connects | `queue`, `tool`, `stage`, `fileTools`, `connectionTools` (the tools that may add buckets), `checkEveryMinutes`, `fullCheckEveryHours`, `maxAttempts`, `timeoutSeconds` |
+| `Check` | A tool that runs again and again to find and fix stuck work, never two runs at once | `queue`, `tool`, `everySeconds` (15 to 86400), `timeoutSeconds` |
+| `UploadTable` | A table files are uploaded into | `table`; `queue` and `tool` (get an upload's rows in the same transaction), `priority`, `maxAttempts`, `timeoutSeconds`; `uploadKeysOnly`; `ownEvents`; `uploadKeys: { managedBy, actsAs }` (keys the company makes from the project's apps to send files into this table only; needs `uploadKeysOnly`. `actsAs` is a role nobody holds whose only access is `<table>_WRITE`. Rows a key sends have `uploaded_by` `upload-key:<keyId>`) |
+| `NotifyTarget` | A named outbound webhook the project's scripts send to (`notify.send`), signed and retried until delivered. The company sets its https address in the tenant; a deploy never sets or reads it | `senderTools` (may send), `adminTools` (may set, clear and re-key the address, and send), `description` |
+| `Metric` | A number the project's scripts send with `metrics.count` or `metrics.gauge`, charted per company and project. Undeclared names aren't kept | `name` (default the logical id), `kind` (`COUNT` or `GAUGE`), `unit`, `dimensions` (up to 3), `description`. At most 50 |
+| `Alarm` | When a metric needs a person; its state shows on the Deployments page | `metric` (a `Metric`), `threshold`, `comparison` (`GT`, `GTE`, `LT`, `LTE`), `statistic` (`SUM` or `MAX`), `dimensions`, `periods` (default 1), `periodSeconds` (whole minutes, default 300; at most a day in all). At most 50 |
+| `Content` | Rows you ship into one of your tables, such as prompts or rules the tenant may edit | `table`, `key`, `source` (a JSON file) or `rows`, `policy` and per-column `columns`: `OFFER` (default), `UPDATE_UNLESS_EDITED`, `REPLACE` or `ADD`. A deploy never deletes a row or brings back a deleted one |
 | `SecretRef` | An existing Autessa Secret, by name only | `name`. Deploy checks it exists; it never creates one or reads a value |
 | `project.variable(name)` | A value that differs per stage | Gives `{{name}}`, usable inside any string |
 
@@ -1452,6 +1464,7 @@ Before it sends anything, the CDK also refuses a stage whose `tenant` is still a
 | `deploy --stage X` | Runs the offline checks, uploads only files Autessa doesn't have, previews, applies and waits. `--prune` also deletes resources removed from the project. Then names the agents to publish again. It never asks for confirmation; `--yes` is accepted so the same command works with the Python CDK |
 | `rollback --stage X [--to <id>]` | Goes back to the previous deployment, or the one you name |
 | `deployments --stage X` | Lists recent deployments |
+| `remove --stage X` | Removes the whole project from the stage's tenant. It previews every step first: what it deletes (tables with all their rows, marked **DELETES DATA**), and what it only releases (what the project adopted or shares stays). Then you type the project's name, or pass `--confirm <project>` in a pipeline, and it follows the removal to the end. The removal sends the preview's fingerprint, so if anything changed since the preview it is refused: preview again. `--revoke-deploy-keys` also revokes the company's deploy keys made only for this project |
 | `pull --stage X [--resources a,b]` | Exports a tenant into `autessa.yaml` plus tool sources and app files. `--resources` takes logical ids or kinds (`tables`, `tools`...), and what they depend on comes too |
 | `adopt-app <app> --stage X` | Brings an app built in the web app under a repo (see [below](#bring-an-existing-app-under-a-repo)) |
 
@@ -1481,7 +1494,7 @@ Summary: 4 to create, 0 to update, 0 to delete, 1 permission change (1 widens ac
 
 Other exit codes: 0 OK; 1 a request failed or a deployment ended `FAILED`; 2 usage (bad flags, arguments or project files); 7 the offline checks found a problem. When several refusals apply, the lowest code wins.
 
-`diff` also shows `edited in the tenant` for a resource changed by hand since the last deploy (the deploy replaces those edits), names columns the project never declared (left alone), and stops on a change Autessa can't make in place (a new column type, masking an existing column) with what to do instead.
+`diff` also shows `edited in the tenant` for a resource changed by hand since the last deploy (the deploy replaces those edits), names columns the project never declared (left alone), and stops on a change Autessa can't make in place (a new column type, unmasking a column, word search on an existing column) with what to do instead. Masking an existing column is a normal change: its values are sealed in the background.
 
 ### Deploy keys
 
@@ -1496,8 +1509,8 @@ autessa deploy-keys revoke --keyId <keyId>
 
 | Permission in Settings | CLI scope | Allows |
 |---|---|---|
-| Preview changes | `DEPLOY_DIFF` | `diff` |
-| Deploy | `DEPLOY_APPLY` | `deploy` |
+| Preview changes | `DEPLOY_DIFF` | `diff`, and the preview of `remove` |
+| Deploy | `DEPLOY_APPLY` | `deploy`, `remove` |
 | Download | `DEPLOY_PULL` | `pull` |
 | Roll back | `DEPLOY_ROLLBACK` | `rollback` |
 | Run agents locally | `MODEL_TURN` | `chat` and `dev` on Autessa's models |
@@ -1520,6 +1533,8 @@ Deploy keys look like `autessa_deploy:<keyId>:<secret>` and are sent as they are
 | `secrets.*` | Values from `.env.test`, by the `SecretRef` name |
 | `llm`, `agents`, `api.*`, SMS, email, `autessa.*` | Stubs you define; every call is recorded; an unanswered call fails |
 | `bank.*`, `payments.*` | A fake bank from the test's `bank` block, with the normal connector sharing rule |
+| `metrics.count`, `metrics.gauge` | `true` for a `Metric` the project declares, of the right kind; otherwise `false`, with the reason in the run's logs, as in a tenant. `test --before-deploy` also warns about a literal name the project doesn't declare |
+| `notify.*`, `queues.*`, `files.*`, `buckets.*` | Stubs you define (`stubs.helpers`); every call is recorded |
 | `Date`, `Math.random`, `waitUtils.sleep` | A fake clock you set and move |
 
 Production rules apply locally: scripts are synchronous, with no filesystem, network, `fetch`, timers or `require`; a script time limit (60 seconds by default); private addresses blocked; undeclared tables, tools and secrets fail as in a tenant; and `autessa.*` calls to a name scripts don't have fail with the closest real name.
@@ -1631,12 +1646,13 @@ try {
 }
 ```
 
-Also exported: `build`, `rollback`, `deployments`, `pull`, `agentsToRepublish`, `loadStages`, `resolveTargets`, `deployKeyFor`, `renderDiff`, `createHarness`, `runTests`, `beforeDeploy`, `startDev`, `openChat`, `initProject`, `adoptApp` and `shakeScript`. A complete project to start from: [autessa-cdk-sample](https://github.com/Autessa-Inc/autessa-cdk-sample), a help desk with 62 tools, two apps, an agent and 138 offline tests.
+Also exported: `build`, `rollback`, `deployments`, `pull`, `removePreview` and `remove` (with `renderRemoval`), `agentsToRepublish`, `loadStages`, `resolveTargets`, `deployKeyFor`, `renderDiff`, `createHarness`, `runTests`, `beforeDeploy`, `startDev`, `openChat`, `initProject`, `adoptApp` and `shakeScript`. A complete project to start from: [autessa-cdk-sample](https://github.com/Autessa-Inc/autessa-cdk-sample), a help desk with 62 tools, two apps, an agent and 138 offline tests.
 
 ## How every package behaves
 
 - **Key:** `AUTESSA_API_KEY`, or `{ apiKey }`. It is sent as-is in the `Authorization` header. See [Keys](#keys) for which key each package needs.
 - **Base URL:** `https://api.autessa.com`, or `AUTESSA_BASE_URL`, or `{ baseUrl }`.
+- **Extra headers:** when something between your code and Autessa (a proxy or a gateway) needs a header of its own, set `AUTESSA_EXTRA_HEADERS` to a JSON object, like `{"X-Example": "value"}`, or pass `{ headers: { 'X-Example': 'value' } }` to the client. They go with every request to the API, also from the CDK's commands and local agent runs, and not with uploads to storage links. For the same header, the option wins. They can't set `Authorization`, `Content-Type`, `Idempotency-Key` or connection headers such as `Host`: a malformed or refused header stops the client with code `invalid_headers`, which names the header and never its value.
 - **Timeout:** 30 seconds per request (`timeoutMs`). Long work is a job you wait for with a `wait...` method.
 - **Waiting:** `wait...` methods poll, and take `{ intervalMs, timeoutMs, signal }`. By default they check every 2 seconds for up to 10 minutes; evals simulations and synth jobs every 3 seconds for up to 30 minutes; approvals every 3 seconds for up to 24 hours. Past the limit they raise `TimeoutError`. Agent Cards' `waitForDecision` instead returns the request still pending (default 1800 seconds).
 - **Retries:** 429, 502, 503 and 504, and requests that got no answer (a network error or a timeout), are retried up to 5 attempts in all (`maxAttempts`), with backoff from 500 ms doubling up to 8 s, with jitter, honoring `Retry-After` (up to 60 s). Only requests that are safe to repeat are retried: GET, PUT, DELETE, and a POST or PATCH that carries an `Idempotency-Key`.
@@ -1657,7 +1673,7 @@ Also exported: `build`, `rollback`, `deployments`, `pull`, `agentsToRepublish`, 
 | An agent tool ran but reported an error | `ToolError` |
 
 - **Lists:** list methods return an async iterator over every item, across pages: `for await (const job of redact.listJobs()) { ... }`, or `.toArray({ max: 100 })`.
-- **Webhooks:** Autessa signs webhooks with `X-Autessa-Signature: sha256=<hex>`, an HMAC-SHA256 of `"<timestamp>.<raw body>"` with your webhook secret, and sends the timestamp in `X-Autessa-Timestamp`. `verifyWebhook(rawBody, signature, timestamp, secret)` checks it, and returns `false` for a wrong signature or a timestamp more than 5 minutes off. SecurePass items (`webhookUrl`) and evals grading jobs send webhooks.
+- **Webhooks:** Autessa signs webhooks with `X-Autessa-Signature: sha256=<hex>`, an HMAC-SHA256 of `"<timestamp>.<raw body>"` with your webhook secret, and sends the timestamp in `X-Autessa-Timestamp`. `verifyWebhook(rawBody, signature, timestamp, secret)` checks it, and returns `false` for a wrong signature or a timestamp more than 5 minutes off. SecurePass items (`webhookUrl`), evals grading jobs, a project's notify targets (`NotifyTarget`) and bucket connections with a `webhookUrl` send webhooks. Each delivery also carries `X-Autessa-Delivery`, the same on every attempt: drop repeats by it.
 - **Share one client:** `const client = new AutessaClient({ apiKey }); new Firewall(client); new Redact(client);`
 - **Cancel:** most calls take an `AbortSignal` as `signal`.
 - **Runtimes:** Node 18+, Deno, Bun, browsers and edge runtimes (anything with `fetch`). Reading files by path (`redactFile('call.wav')`) and `@autessa/cdk` need Node.

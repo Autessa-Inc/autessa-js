@@ -258,6 +258,72 @@ export function renderDiff(label: string, tenant: string, preview: PreviewRespon
   return lines.join('\n');
 }
 
+/** One step of removing a project from a stage, in the order it runs. */
+export interface RemovalStep {
+  kind?: string;
+  logicalId?: string;
+  /**
+   * `REMOVE` deletes it (a deploy key: revokes it). `RELEASE` leaves it in the tenant and stops tracking it (adopted,
+   * shared with another project, or the company's own). `FORGET` stops tracking what is already gone or was only
+   * referred to. `KEEP` changes nothing.
+   */
+  action?: 'REMOVE' | 'RELEASE' | 'FORGET' | 'KEEP' | (string & {});
+  /** Rows in a table, items on a queue, or project rows; absent when not counted. */
+  rows?: number;
+  note?: string;
+  /** Deletes data people may have written. */
+  destructive?: boolean;
+}
+
+/** What removing a whole project from a stage would do (`POST /clients/deploy/remove/preview`). */
+export interface RemovalPreview {
+  project?: string;
+  stage?: string;
+  /** Sent with the removal: it covers exactly these steps, and a removal that would do anything else is refused. */
+  fingerprint?: string;
+  steps?: RemovalStep[];
+  /** The project has nothing left in the stage: a removal changes nothing. */
+  nothingToRemove?: boolean;
+  deletesData?: boolean;
+  /** The deploy key is kept by Autessa operators: an operator approves this removal before it runs. */
+  needsOperatorApproval?: boolean;
+  warnings?: string[];
+}
+
+const REMOVAL_SYMBOLS: Record<string, [keyof typeof ANSI, string]> = {
+  REMOVE: ['red', '- remove '],
+  RELEASE: ['yellow', '~ release'],
+  FORGET: ['dim', '. forget '],
+  KEEP: ['dim', '= keep   '],
+};
+
+/** Renders a removal preview for a terminal: every step, with **DELETES DATA** on the ones that delete what people wrote. */
+export function renderRemoval(label: string, tenant: string, preview: RemovalPreview, opts: Pick<RenderOptions, 'color'> = {}): string {
+  const c = (code: keyof typeof ANSI, s: string): string => (opts.color ? `${ANSI[code]}${s}${ANSI.reset}` : s);
+  const lines: string[] = [c('bold', `Stage ${label} (tenant ${tenant}): remove project ${preview.project ?? ''}`.trimEnd())];
+  const steps = preview.steps ?? [];
+  const kindW = Math.max(4, ...steps.map((x) => (x.kind ?? '').length));
+  const idW = Math.max(10, ...steps.map((x) => (x.logicalId ?? '').length));
+  for (const st of steps) {
+    const [color, word] = REMOVAL_SYMBOLS[String(st.action)] ?? (['dim', `? ${String(st.action ?? '').toLowerCase().padEnd(7)}`] as [keyof typeof ANSI, string]);
+    const rows = typeof st.rows === 'number' ? c('dim', `(${st.rows.toLocaleString('en-US')} row${st.rows === 1 ? '' : 's'})`) : '';
+    lines.push(`  ${c(color, word)}  ${(st.kind ?? '').padEnd(kindW)}  ${(st.logicalId ?? '').padEnd(idW)}  ${rows}`.trimEnd());
+    if (st.destructive) lines.push(`      ${c('red', c('bold', 'DELETES DATA'))}${st.note ? `  ${st.note}` : ''}`);
+    else if (st.note) lines.push(`      ${c('dim', st.note)}`);
+  }
+  if (preview.nothingToRemove || steps.length === 0) lines.push(c('dim', '  Nothing to remove.'));
+  if (preview.warnings?.length) {
+    lines.push('', c('yellow', 'Warnings:'));
+    for (const w of preview.warnings) lines.push(`  - ${w}`);
+  }
+  const count = (action: string): number => steps.filter((x) => x.action === action).length;
+  const destructive = steps.filter((x) => x.destructive).length;
+  lines.push('', `Summary: ${count('REMOVE')} to remove, ${count('RELEASE')} to release, ${count('FORGET')} to forget${destructive ? c('red', `, ${destructive} DELETES DATA`) : ''}`);
+  if (preview.deletesData) lines.push(c('red', c('bold', 'DELETES DATA: tables are deleted with every row in them. This can\'t be undone.')));
+  if (preview.needsOperatorApproval) lines.push(c('yellow', 'An Autessa operator approves this removal before it runs.'));
+  return lines.join('\n');
+}
+
 /** The purchase note without its `WILL PURCHASE` lead. */
 function purchaseText(c: Change): string {
   return (c.note ?? '').replace(/^WILL PURCHASE[:\s-]*/i, '').trim() || `${c.kind ?? ''} ${c.logicalId ?? ''}`.trim();

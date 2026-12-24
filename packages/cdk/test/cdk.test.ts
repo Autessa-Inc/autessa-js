@@ -173,7 +173,7 @@ describe('constructs to Manifest v2', () => {
       source: { path: 'tools/lookup-order.as', hash: sha(PROJECT_FILES['tools/lookup-order.as']) },
     });
     expect(r.agents[0]).toMatchObject({ toolRefs: ['LookupOrder'], autessaDbTableRef: 'Faq', mcpServerRef: 'Docs' });
-    expect(r.agents[0].agent).toEqual({ instructions: 'Greet with: {{greeting}}', model: '{{model}}', tools: [{ toolId: 'LookupOrder' }] });
+    expect(r.agents[0].agent).toEqual({ name: 'SupportAgent', instructions: 'Greet with: {{greeting}}', model: '{{model}}', tools: [{ toolId: 'LookupOrder' }] });
     expect(r.scheduledEvents[0].targetRef).toBe('Desk');
     expect(m.apps).toEqual([
       {
@@ -251,6 +251,44 @@ describe('constructs to Manifest v2', () => {
     const p2 = new Project({ name: 'r' });
     new Table(p2, 'T', { columns: [{ name: 'a', type: 'SHORT_TEXT' }], rowLevelSecurity: { x: { operations: ['READ'], predicate: {}, roles: [] } } });
     expect(() => projectToManifest(p2, tmpdir())).toThrow(/needs at least one role/);
+  });
+
+  it('writes foreign keys, word search and indexes on built-in columns', () => {
+    const p = new Project({ name: 'fk' });
+    const requests = new Table(p, 'Requests', { columns: [{ name: 'title', type: 'SHORT_TEXT' }] });
+    new Table(p, 'Documents', {
+      columns: [
+        { name: 'request_ref', type: 'INTEGER', references: requests },
+        { name: 'stage', type: 'SHORT_TEXT' },
+        { name: 'words', type: 'LONG_TEXT', masked: true, wordSearch: true },
+      ],
+      indexes: [{ columns: ['request_ref', 'stage', 'updated_at', 'id'] }],
+    });
+    const m = projectToManifest(p, tmpdir()).manifest as any;
+    const docs = m.resources.tables.find((t: any) => t.logicalId === 'Documents');
+    expect(docs.schema.columnDefinitions[0]).toEqual({ columnName: 'request_ref', columnType: 'INTEGER', isForeignKey: true, foreignKeyTableId: 'Requests' });
+    expect(docs.schema.columnDefinitions[2]).toEqual({ columnName: 'words', columnType: 'LONG_TEXT', masked: true, wordSearch: true });
+    expect(docs.schema.indexes).toEqual([{ columns: ['request_ref', 'stage', 'updated_at', 'id'] }]);
+    expect(m.resourceDependencies?.Documents).toContain('Requests');
+    // A column left without integerBits says nothing about its width (new columns are 64-bit on the platform anyway).
+    expect(docs.schema.columnDefinitions[0].integerBits).toBeUndefined();
+
+    const q = new Project({ name: 'bad' });
+    expect(() => new Table(q, 'A', { columns: [{ name: 'r', type: 'INTEGER', masked: true, references: 'B' }] })).toThrow(/can't be masked/);
+    expect(() => new Table(q, 'B', { columns: [{ name: 'r', type: 'INTEGER', references: 'B' }] })).toThrow(/refer to itself/);
+    expect(() => new Table(q, 'C', { columns: [{ name: 'w', type: 'LONG_TEXT', wordSearch: true }] })).toThrow(/needs a masked column/);
+    expect(() => new Table(q, 'D', { columns: [{ name: 'w', type: 'LONG_TEXT', masked: true, wordSearch: true, indexed: true }] })).toThrow(/can't also be indexed/);
+    expect(() => new Table(q, 'E', { columns: [{ name: 'a', type: 'SHORT_TEXT' }], indexes: [{ columns: ['updated_at', 'id'] }] })).toThrow(/only built-in columns/);
+    expect(() => new Table(q, 'F', { columns: [{ name: 'a', type: 'SHORT_TEXT' }], indexes: [{ columns: ['a', 'nope'] }] })).toThrow(/not a column/);
+    expect(() => new Table(q, 'G', { columns: [{ name: 'n', type: 'SHORT_TEXT', integerBits: 64 }] })).toThrow(/for INTEGER columns/);
+    expect(() => new Table(q, 'H', { columns: [{ name: 'n', type: 'INTEGER', integerBits: 32 as any }] })).toThrow(/can only be 64/);
+    const w = new Project({ name: 'widen' });
+    new Table(w, 'Counts', { columns: [{ name: 'n', type: 'INTEGER', integerBits: 64 }] });
+    const counts = (projectToManifest(w, tmpdir()).manifest as any).resources.tables[0];
+    expect(counts.schema.columnDefinitions[0]).toEqual({ columnName: 'n', columnType: 'INTEGER', integerBits: 64 });
+    const r = new Project({ name: 'dangling' });
+    new Table(r, 'Docs', { columns: [{ name: 'x', type: 'INTEGER', references: 'Missing' }] });
+    expect(() => projectToManifest(r, tmpdir())).toThrow(/not in the project/);
   });
 
   it('rejects bad and duplicate logicalIds, dangling refs, and bad columns', () => {
@@ -1026,7 +1064,7 @@ describe('CLI', () => {
   it('help, version, usage errors', async () => {
     const a = io('.');
     expect(await runCli(['--version'], a.io)).toBe(0);
-    expect(a.out[0]).toBe('0.2.2');
+    expect(a.out[0]).toBe('0.3.0');
     expect(await runCli([], a.io)).toBe(2);
     expect(await runCli(['help'], a.io)).toBe(0);
     expect(await runCli(['nope'], a.io)).toBe(2);

@@ -31,3 +31,27 @@ const pay = { connectorId: 'cn_1', accountId: 'ba_1', amountCents: 12500, idempo
 const moved = JSON.parse(payments.debit(JSON.stringify(pay)));
 if (moved.success) payments.status(moved.data.transferId);
 payments.events(JSON.stringify({ afterId: 0 }));
+/** @type {AutessaScript.NotifySendResult} */
+const sent = JSON.parse(notify.send('BatchDone', JSON.stringify({ body: { batch: 42 }, key: 'batch-42' })));
+if ('deliveryId' in sent) {
+  /** @type {AutessaScript.NotifyDelivery} */
+  const delivery = JSON.parse(notify.status(sent.deliveryId));
+  console.log(delivery.status, delivery.attempts);
+} else if ('error' in sent && sent.retry) throw new Error(sent.errorMessage);
+/** @type {AutessaScript.NotifyTargetInfo[]} */
+const targets = JSON.parse(notify.targets());
+if (targets[0] && !targets[0].webhookSet) notify.setUrl('BatchDone', JSON.stringify({ url: 'https://example.test/hook' }));
+notify.rotateSecret('BatchDone');
+notify.clearUrl('BatchDone');
+const counted = metrics.count('RecordsFinished', { Lane: 'long' }, 3) && metrics.count('RecordsFinished');
+metrics.gauge('QueueDepth', 12);
+metrics.gauge('QueueDepth', { Lane: 'long' }, counted ? 1 : 0);
+/** @type {AutessaScript.Headroom} */
+const room = JSON.parse(queues.headroom(JSON.stringify({ timeZone: 'America/Chicago', overnight: { startHour: 22, hours: 8, floor: 4 } })));
+if (room.measured) console.log(room.calls, room.inFlight);
+queues.enqueue('q1', JSON.stringify([{ payload: {} }]));
+/** @type {AutessaScript.FileTables} */
+const found = JSON.parse(files.tables('s3://bucket/file.docx', JSON.stringify({ maxRows: 500 })));
+for (const t of found.tables) console.log(t.page, t.rows.length, found.truncated);
+buckets.update('bc_1', JSON.stringify({ webhookUrl: 'https://example.test/bucket-hook' }));
+buckets.sendWebhook('bc_1', JSON.stringify({ body: { done: true } }));

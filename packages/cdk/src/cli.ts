@@ -1,5 +1,5 @@
 import { AutessaError, VERSION } from '@autessa/core';
-import { renderDiff } from './diff';
+import { renderDiff, renderRemoval } from './diff';
 import { resolve } from 'node:path';
 import { formatToolCall, openChat, openDeployedChat, ChatSetupError, HARNESS_AGENT_NAME, type DeployedTurn } from './harness/chat';
 import type { ModelMode } from './harness/core';
@@ -7,7 +7,7 @@ import { startDev } from './harness/dev';
 import { initProject, InitError } from './init';
 import { adoptApp, AdoptAppError } from './adopt';
 import { beforeDeploy, runTests } from './harness/tests';
-import { deploy, deployments, diff, publish, pull, rollback, build, ChecksFailedError, AdoptNotAllowedError, DestructiveNotAllowedError, PurchaseNotAllowedError, WidensAccessError, type EngineOptions } from './engine';
+import { deploy, deployments, diff, publish, pull, remove, removePreview, rollback, build, ChecksFailedError, AdoptNotAllowedError, DestructiveNotAllowedError, PurchaseNotAllowedError, WidensAccessError, type EngineOptions } from './engine';
 import type { ListingRelease } from './config';
 
 const HELP = `autessa-cdk ${VERSION}: the Autessa CDK
@@ -20,6 +20,9 @@ Commands
   deploy      --stage <name>    Apply the project to the stage's tenant
   rollback    --stage <name>    Roll back to the previous deployment (or --to <id>)
   deployments --stage <name>    List recent deployments
+  remove      --stage <name>    Remove the whole project from the stage's tenant: previews every step (tables
+                                are deleted with all their rows: DELETES DATA), asks you to type the project's
+                                name (or pass --confirm <project>), then removes it and follows it to the end
   pull        --stage <name>    Export a tenant into project files (autessa.yaml)
   publish     --stage <name>    Publish what the stage has deployed to the Marketplace, as the listing in
                                 autessa.listing.yaml (created the first time, then a new version each time).
@@ -44,6 +47,9 @@ Options
   -C, --project <dir>   Project folder (default: current folder)
   --prune               deploy: also delete resources removed from the project
   --to <deploymentId>   rollback: target deployment
+  --confirm <project>   remove: the project's name, to remove without being asked (for pipelines)
+  --project-name <name> remove: the project to remove (default: the project in this folder)
+  --revoke-deploy-keys  remove: also revoke the company's deploy keys made only for this project
   --listing-version <v> publish: the version, e.g. 1.2.0 (default 1.0.0, then the next patch); one the
                         listing already has changes nothing
   --changelog <text>    publish: what changed in this version
@@ -80,6 +86,8 @@ Options
   -h, --help            Show this help
   -v, --version         Show the version
 
+AUTESSA_EXTRA_HEADERS, a JSON object like {"X-Example": "value"}, adds headers to every API request.
+
 Each stage reads its deploy key from its deployKeyEnv; AUTESSA_DEPLOY_KEY only serves a stage without one.
 Each fanout tenant needs its own key in its deployKeyEnv (default AUTESSA_DEPLOY_KEY_<TENANT>), so
 AUTESSA_DEPLOY_KEY is used for a fanout tenant only when --tenant picks it. The key alone decides which
@@ -115,7 +123,7 @@ export interface ParsedArgs {
 /** How many arguments each command takes after its name. */
 const POSITIONAL: Record<string, number> = { chat: 1, init: 2, 'adopt-app': 1 };
 
-const BOOL = new Set(['stub', 'before-deploy', 'skip-checks', 'prune', 'force', 'skip-build', 'allow-widen', 'allow-purchase', 'adopt', 'allow-destructive', 'fail-on-widen', 'json', 'no-color', 'help', 'version', 'verbose', 'yes']);
+const BOOL = new Set(['revoke-deploy-keys', 'stub', 'before-deploy', 'skip-checks', 'prune', 'force', 'skip-build', 'allow-widen', 'allow-purchase', 'adopt', 'allow-destructive', 'fail-on-widen', 'json', 'no-color', 'help', 'version', 'verbose', 'yes']);
 const ALIAS: Record<string, string> = { C: 'project', h: 'help', v: 'version', y: 'yes' };
 
 export function parseArgs(argv: string[]): ParsedArgs {
@@ -403,6 +411,44 @@ export async function runCli(argv: string[], io: CliIo): Promise<number> {
           }
         }
         return 0;
+      }
+      case 'remove': {
+        const removeOpts = {
+          ...opts,
+          ...(str('project-name') ? { project: str('project-name')! } : {}),
+          ...(flags['revoke-deploy-keys'] ? { revokeDeployKeys: true } : {}),
+        };
+        const previews = await removePreview(removeOpts);
+        if (!json) io.out(previews.map((p) => renderRemoval(p.target.label, p.target.tenant, p.preview, { color })).join('\n\n'));
+        const asJson = (extra: object = {}): void => {
+          if (json) io.out(JSON.stringify({ previews: previews.map((p) => ({ stage: p.target.label, tenant: p.target.tenant, project: p.project, ...p.preview })), ...extra }, null, 2));
+        };
+        if (previews.every((p) => p.preview.nothingToRemove)) {
+          asJson();
+          if (!json) io.out('\nNothing to remove.');
+          return EXIT.OK;
+        }
+        const project = previews[0]!.project;
+        let confirm = str('confirm');
+        if (confirm === undefined && io.isTTY && io.lines && !json) {
+          io.err(`\nType the project's name (${project}) to remove it, or press Enter to stop:`);
+          const first = await io.lines[Symbol.asyncIterator]().next();
+          confirm = first.done ? '' : String(first.value).trim();
+        }
+        if (!confirm || previews.some((p) => p.project !== confirm!.trim())) {
+          asJson({ removed: false });
+          io.err(confirm ? `Not removed: "${confirm}" isn't the project's name (${project}).` : `Not removed. To remove it, type the project's name, or pass --confirm ${project}.`);
+          return EXIT.USAGE;
+        }
+        const results = await remove({ ...removeOpts, confirm }, previews);
+        const ok = results.length === previews.length && results.every((r) => !r.deployment || r.deployment.status === 'SUCCEEDED');
+        asJson({ removed: ok, removals: results.map((r) => ({ stage: r.target.label, tenant: r.target.tenant, deployment: r.deployment ?? null })) });
+        if (!json) {
+          for (const r of results) {
+            io.out(r.deployment ? `\n${r.target.label}: removal ${r.deployment.deploymentId} ${r.deployment.status}${r.deployment.error ? `: ${r.deployment.error}` : ''}` : `\n${r.target.label}: nothing to remove`);
+          }
+        }
+        return ok ? EXIT.OK : EXIT.ERROR;
       }
       case 'dev': {
         const server = await startDev({

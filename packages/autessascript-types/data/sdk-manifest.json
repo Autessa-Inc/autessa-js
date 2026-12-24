@@ -34965,7 +34965,7 @@
     },
     "trailingInstructionsTemplate": {
      "type": "string",
-     "doc": "Instructions appended AFTER the user turn on every call (the FirstPass rule matcher's per-rule block lives here). May contain @@{SLOT} placeholders filled by promptTemplateVariables. Absent means no trailing block. Round-trips through update."
+     "doc": "Instructions appended AFTER the user turn on every call (e.g. a per-rule block that changes from call to call while the system prompt stays fixed). May contain @@{SLOT} placeholders filled by promptTemplateVariables. Absent means no trailing block. Round-trips through update."
     },
     "model": {
      "type": "string",

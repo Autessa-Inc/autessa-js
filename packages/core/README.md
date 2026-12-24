@@ -44,6 +44,16 @@ job_8f2c COMPLETED
 job_77a1 RUNNING
 ```
 
+## Extra headers
+
+When a proxy or gateway in front of the API needs a header of its own, set it once for every Autessa package:
+
+```bash
+export AUTESSA_EXTRA_HEADERS='{"X-Example": "value"}'
+```
+
+or in code: `new AutessaClient({ headers: { 'X-Example': 'value' } })`. For the same header, the option wins. Extra headers can't replace your key or the headers the client sets for each request. A malformed one throws an `AutessaError` with code `invalid_headers`, which names the header and never its value.
+
 ## Check a webhook
 
 Autessa signs webhooks with `X-Autessa-Signature: sha256=<hex>` over `"<timestamp>.<raw body>"`, and sends the timestamp in `X-Autessa-Timestamp`. Verify the raw body, before you parse the JSON:

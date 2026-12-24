@@ -4,6 +4,8 @@ import { stringify as toYaml } from 'yaml';
 import {
   AutessaClient,
   AutessaError,
+  extraHeadersFromEnv,
+  mergeHeaders,
   pollUntil,
   randomUUID,
   type DeploymentResponse,
@@ -14,7 +16,7 @@ import {
   type PollOptions,
 } from '@autessa/core';
 import { CONFIG_FILES, checkVariables, deployKeyFor, loadListing, loadProject, loadStages, resolveTargets, TENANT_HEADER, type ListingFile, type ListingRelease, type ProjectContext, type Target } from './config';
-import { summarize, type DiffSummary } from './diff';
+import { summarize, type DiffSummary, type RemovalPreview } from './diff';
 import { setStrictShake } from './shake';
 import { beforeDeploy } from './harness/tests';
 import { hashBytes, projectToManifest, writeBuildOutput, yamlToManifest, type BuildFile, type BuildResult } from './build';
@@ -204,7 +206,7 @@ function clientFor(target: Target, opts: EngineOptions, alone = false): AutessaC
   return new AutessaClient({
     apiKey: deployKeyFor(target, opts.env ?? process.env, opts.deployKey, { alone, stages: loadStages(opts.projectDir ?? '.') }),
     feature: 'deploy',
-    headers: { [TENANT_HEADER]: target.tenant },
+    headers: mergeHeaders(extraHeadersFromEnv(opts.env ?? process.env), { [TENANT_HEADER]: target.tenant }),
     ...(opts.baseUrl ? { baseUrl: opts.baseUrl } : {}),
     ...(opts.fetch ? { fetch: opts.fetch } : {}),
     timeoutMs: 120_000,
@@ -441,6 +443,102 @@ export async function rollback(opts: EngineOptions & { to?: string } = {}): Prom
     const started = await client.post<DeploymentResponse>('/clients/deploy/rollback', body, { headers: deploySourceHeaders(opts) });
     if (!started.deploymentId) throw new AutessaError({ status: 0, code: 'invalid_response', message: 'The server did not return a deploymentId.' });
     out.push({ target, deployment: await waitForDeployment(client, started.deploymentId, opts.poll) });
+  }
+  return out;
+}
+
+export interface RemoveOptions extends EngineOptions {
+  /** The project to remove. Default: the name of the project in `projectDir`. */
+  project?: string;
+  /** Also revoke the company's deploy keys that deploy only this project. Default false. */
+  revokeDeployKeys?: boolean;
+}
+
+export interface TargetRemovalPreview {
+  target: Target;
+  /** The project's name, as the server knows it. A removal is confirmed by typing it. */
+  project: string;
+  preview: RemovalPreview;
+}
+
+export interface TargetRemoval extends TargetRemovalPreview {
+  /** The removal, followed until it ended. Absent where there was nothing to remove. */
+  deployment?: DeploymentResponse;
+}
+
+/** Raised by `remove` when `confirm` isn't the project's name. Nothing was removed. */
+export class RemoveNotConfirmedError extends AutessaError {
+  constructor(project: string, confirm: string | undefined) {
+    super({
+      status: 0,
+      code: 'remove_not_confirmed',
+      message: confirm
+        ? `Not removed: "${confirm}" isn't the project's name. Type ${project} exactly to remove it.`
+        : `Not removed: type the project's name (${project}) to confirm, or pass --confirm ${project}.`,
+    });
+  }
+}
+
+async function removeTargetsOf(opts: RemoveOptions): Promise<Array<{ target: Target; client: AutessaClient; project: string }>> {
+  const out: Array<{ target: Target; client: AutessaClient; project: string }> = [];
+  for (const { target, client } of clientsFor(targetsOf(opts), opts)) {
+    const project = opts.project ?? (await projectNameOf(opts, target));
+    if (!project) {
+      throw new AutessaError({ status: 0, code: 'usage', message: "Name the project to remove: run remove in the project's folder, or pass --project-name <name>." });
+    }
+    out.push({ target, client, project });
+  }
+  return out;
+}
+
+/**
+ * What removing the whole project from each target would do: every resource it owns there and what happens to it, with
+ * the rows each table holds. Changes nothing. Needs a deploy key with "Preview changes" or "Deploy".
+ */
+export async function removePreview(opts: RemoveOptions = {}): Promise<TargetRemovalPreview[]> {
+  const out: TargetRemovalPreview[] = [];
+  for (const { target, client, project } of await removeTargetsOf(opts)) {
+    const preview = await client.post<RemovalPreview>('/clients/deploy/remove/preview', {
+      project,
+      stage: target.stage,
+      ...(opts.revokeDeployKeys ? { revokeDeployKeys: true } : {}),
+    });
+    out.push({ target, project: preview.project ?? project, preview });
+  }
+  return out;
+}
+
+/**
+ * Removes the whole project from each target, exactly as previewed: tables are deleted with every row in them, and what
+ * the project adopted or shares is released, not deleted. `confirm` must be the project's name. Pass the `previews` the
+ * person checked: each removal sends its preview's fingerprint, so a removal that would now do anything else is refused
+ * (preview again). Without them, it previews first. Follows each removal until it ends and stops at the first that
+ * doesn't succeed. Needs a deploy key with "Deploy".
+ */
+export async function remove(opts: RemoveOptions & { confirm: string }, previews?: TargetRemovalPreview[]): Promise<TargetRemoval[]> {
+  const planned = previews ?? (await removePreview(opts));
+  for (const p of planned) {
+    if (opts.confirm?.trim() !== p.project) throw new RemoveNotConfirmedError(p.project, opts.confirm?.trim() || undefined);
+  }
+  const clients = new Map(clientsFor(planned.map((p) => p.target), opts).map((c) => [c.target, c.client]));
+  const out: TargetRemoval[] = [];
+  for (const p of planned) {
+    if (p.preview.nothingToRemove) {
+      out.push(p);
+      continue;
+    }
+    if (!p.preview.fingerprint) throw new AutessaError({ status: 0, code: 'invalid_response', message: 'The removal preview has no fingerprint, so nothing was removed. Preview again.' });
+    const client = clients.get(p.target)!;
+    const started = await client.post<DeploymentResponse>(
+      '/clients/deploy/remove',
+      { project: p.project, stage: p.target.stage, confirm: opts.confirm.trim(), fingerprint: p.preview.fingerprint, ...(opts.revokeDeployKeys ? { revokeDeployKeys: true } : {}) },
+      { headers: deploySourceHeaders(opts) },
+    );
+    if (!started.deploymentId) throw new AutessaError({ status: 0, code: 'invalid_response', message: 'The server did not return a deploymentId.' });
+    opts.log?.(`${p.target.label}: removal ${started.deploymentId} started`);
+    const deployment = await waitForDeployment(client, started.deploymentId, opts.poll);
+    out.push({ ...p, deployment });
+    if (deployment.status !== 'SUCCEEDED') break;
   }
   return out;
 }

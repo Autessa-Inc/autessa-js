@@ -3,7 +3,7 @@
  * (or the stage's deploy key). The shared core runs the loop; this file only does the HTTP.
  */
 import { execFileSync } from 'node:child_process';
-import { AutessaClient, AutessaError, DEFAULT_BASE_URL } from '@autessa/core';
+import { AutessaClient, AutessaError, DEFAULT_BASE_URL, extraHeadersFromEnv, mergeHeaders } from '@autessa/core';
 import { loadStages, resolveTargets } from '../config';
 import { MODEL_TURN_PATH, type HostApi, type ModelTurnAnswer, type ModelTurnRequest } from './core';
 import { nodeHost } from './node';
@@ -13,6 +13,8 @@ export interface ModelCredentials {
   baseUrl: string;
   /** Where the key came from, for messages: `AUTESSA_API_KEY` or the deploy key's variable. Never the key. */
   source: string;
+  /** The extra headers in `AUTESSA_EXTRA_HEADERS`. Never shown either. */
+  headers?: Record<string, string>;
 }
 
 export interface CredentialOptions {
@@ -27,13 +29,15 @@ export interface CredentialOptions {
 export function modelCredentials(opts: CredentialOptions = {}): ModelCredentials | null {
   const env = opts.env ?? process.env;
   const baseUrl = (opts.baseUrl ?? env['AUTESSA_BASE_URL'] ?? DEFAULT_BASE_URL).replace(/\/+$/, '');
-  if (env['AUTESSA_API_KEY']) return { apiKey: env['AUTESSA_API_KEY'], baseUrl, source: 'AUTESSA_API_KEY' };
+  const headers = extraHeadersFromEnv(env);
+  const found = (apiKey: string, source: string): ModelCredentials => ({ apiKey, baseUrl, source, ...(Object.keys(headers).length ? { headers } : {}) });
+  if (env['AUTESSA_API_KEY']) return found(env['AUTESSA_API_KEY'], 'AUTESSA_API_KEY');
   let stageVar: string | undefined;
   if (opts.stage && opts.projectDir) {
     stageVar = resolveTargets(loadStages(opts.projectDir), { stage: opts.stage })[0]?.deployKeyEnv;
   }
-  if (stageVar && env[stageVar]) return { apiKey: env[stageVar]!, baseUrl, source: stageVar };
-  if (env['AUTESSA_DEPLOY_KEY']) return { apiKey: env['AUTESSA_DEPLOY_KEY'], baseUrl, source: 'AUTESSA_DEPLOY_KEY' };
+  if (stageVar && env[stageVar]) return found(env[stageVar]!, stageVar);
+  if (env['AUTESSA_DEPLOY_KEY']) return found(env['AUTESSA_DEPLOY_KEY'], 'AUTESSA_DEPLOY_KEY');
   return null;
 }
 
@@ -51,6 +55,7 @@ export function asyncModelTurn(creds: ModelCredentials, options: { fetch?: typeo
     apiKey: creds.apiKey,
     baseUrl: creds.baseUrl,
     feature: 'local-agent',
+    ...(creds.headers ? { headers: creds.headers } : {}),
     ...(options.fetch ? { fetch: options.fetch } : {}),
     ...(options.sleep ? { sleep: options.sleep } : {}),
   });
@@ -64,14 +69,14 @@ export function asyncModelTurn(creds: ModelCredentials, options: { fetch?: typeo
 }
 
 // Runs in a child Node process so a synchronous host (test cases, the Python runner, dev's request
-// handler) can wait for the answer. The key arrives on stdin, never on the command line.
+// handler) can wait for the answer. The key and extra headers arrive on stdin, never on the command line.
 const SYNC_SCRIPT = `
 const chunks = [];
 process.stdin.on('data', (c) => chunks.push(c)).on('end', async () => {
-  const { url, key, body, agent } = JSON.parse(Buffer.concat(chunks).toString('utf8'));
+  const { url, key, body, headers } = JSON.parse(Buffer.concat(chunks).toString('utf8'));
   const out = (o) => process.stdout.write(JSON.stringify(o));
   try {
-    const r = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: key, 'Idempotency-Key': require('crypto').randomUUID(), 'User-Agent': agent }, body: JSON.stringify(body) });
+    const r = await fetch(url, { method: 'POST', headers: { ...headers, 'Content-Type': 'application/json', Authorization: key, 'Idempotency-Key': require('crypto').randomUUID() }, body: JSON.stringify(body) });
     const text = await r.text();
     let parsed = text;
     try { parsed = text ? JSON.parse(text) : {}; } catch {}
@@ -85,10 +90,11 @@ process.stdin.on('data', (c) => chunks.push(c)).on('end', async () => {
 /** One model turn, synchronous. Each call starts a short-lived Node process. */
 export function syncModelTurn(creds: ModelCredentials, timeoutMs = 120_000): (request: ModelTurnRequest) => ModelTurnAnswer {
   const userAgent = new AutessaClient({ apiKey: creds.apiKey, feature: 'local-agent' }).userAgent;
+  const headers = mergeHeaders({ 'User-Agent': userAgent }, creds.headers ?? {});
   return (request) => {
     try {
       const out = execFileSync(process.execPath, ['-e', SYNC_SCRIPT], {
-        input: JSON.stringify({ url: `${creds.baseUrl}${MODEL_TURN_PATH}`, key: creds.apiKey, body: request, agent: userAgent }),
+        input: JSON.stringify({ url: `${creds.baseUrl}${MODEL_TURN_PATH}`, key: creds.apiKey, body: request, headers }),
         timeout: timeoutMs,
         maxBuffer: 32 * 1024 * 1024,
         windowsHide: true,

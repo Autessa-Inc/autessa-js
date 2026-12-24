@@ -140,7 +140,7 @@ export const PRELUDE = String.raw`(function (bridge, configJson) {
       return function () { return call('helper', [name, m, Array.prototype.slice.call(arguments)]); };
     } });
   }
-  ['connector', 'bank', 'payments', 'db', 'queues', 'vault', 'computePlan', 'metrics', 'telehealth'].forEach(function (k) { define(k, helper(k)); });
+  ['connector', 'bank', 'payments', 'db', 'queues', 'vault', 'computePlan', 'metrics', 'telehealth', 'notify', 'files', 'buckets'].forEach(function (k) { define(k, helper(k)); });
 
   // autessa.<namespace>.<method>(body, opts): every call returns the {ok, data, errors} envelope.
   function sdk(path) {

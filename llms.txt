@@ -33,6 +33,7 @@ Install: `npm install @autessa/sdk` (every feature), one feature such as `npm in
 ## Conventions
 - Key: the AUTESSA_API_KEY environment variable. Which key each package needs: the Keys table in README.md. The CDK uses deploy keys (AUTESSA_DEPLOY_KEY_<STAGE>).
 - Server: https://api.autessa.com, or AUTESSA_BASE_URL.
+- Extra headers for a proxy or gateway in front of the API: AUTESSA_EXTRA_HEADERS, a JSON object of names to values, or the client's `headers` option.
 - Agent Cards (@autessa/cards): give a model only modelSummary(request) or the adapters' card tools; cardDetails() is for checkout code only and never goes to a model or a log.
 - Bank accounts (@autessa/bank, scripts' bank.* and payments.*): a bank connection is a normal connector. People connect banks only on the Connectors tab; no SDK, CLI or script can link a bank or read its token. A caller uses the connections shared with its person, its app (connector.shareWithApp) or the company, the same rule as connector.getAuth; anything else answers CONNECTOR_NOT_FOUND. Scripts find connections with connector.listConnectors() and apps with Bank.list(). Full account numbers (bank.authNumbers) and moving money (payments.*) are script calls, never API calls.
 - Until your company has a firewall policy, the firewall checks nothing: the action is ALLOW and `warnings` says so. Give every check your own conversation id (8 bytes or more, not a placeholder) and follow `decide(verdict)`.

@@ -7,3 +7,6 @@ autessa.apps.get({ appId: 'a' });
 autessa.gmail.connectors.all({});
 bank.linkToken();
 bank.authNumbers('cn_1');
+notify.post('BatchDone', '{}');
+metrics.count();
+files.tables();

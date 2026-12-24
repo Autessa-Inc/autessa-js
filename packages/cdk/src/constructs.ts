@@ -41,6 +41,7 @@ const LOGICAL_ID = /^[A-Za-z][A-Za-z0-9_-]{0,127}$/;
 /** Kinds of resources, matching the manifest's sections. */
 export type ResourceKind =
   | 'Table'
+  | 'AnalyticsTable'
   | 'Type'
   | 'Tool'
   | 'Agent'
@@ -49,9 +50,21 @@ export type ResourceKind =
   | 'ScheduledEvent'
   | 'Webhook'
   | 'McpServer'
+  | 'ExternalConnector'
   | 'App'
   | 'PhoneNumber'
   | 'AppKey'
+  | 'WorkQueue'
+  | 'Content'
+  | 'UpgradeStep'
+  | 'LiveCount'
+  | 'ChangeLog'
+  | 'BucketFeed'
+  | 'Check'
+  | 'UploadTable'
+  | 'NotifyTarget'
+  | 'Metric'
+  | 'Alarm'
   | 'FirewallPolicy'
   | 'SecretRef'
   | 'Role'
@@ -227,7 +240,10 @@ export interface ColumnProps {
   nullable?: boolean;
   default?: unknown;
   indexed?: boolean;
-  /** Hidden from people and keys without unmask permission. */
+  /**
+   * Hidden from people and keys without unmask permission. Setting it on a column that already exists is a deploy change:
+   * its values are sealed in the background. A masked column can't be unmasked.
+   */
   masked?: boolean;
   /** Marks personal or regulated data. */
   sensitive?: boolean;
@@ -235,6 +251,22 @@ export interface ColumnProps {
   options?: string[];
   /** A note kept with the column (shown in the table editor and to AI assistants). */
   comment?: string;
+  /**
+   * A foreign key: the column holds the id of a row of another table of this project (INTEGER is usual). It can't be
+   * masked. The deploy creates the other table first. A table can't refer to itself or be part of a circle.
+   */
+  references?: Ref<Table>;
+  /**
+   * Word search on a masked SHORT_TEXT or LONG_TEXT column: the value is a list of words separated by spaces, and a
+   * `CONTAINS` filter finds rows holding a word. Not with `indexed`. Can only be set when the column is created.
+   */
+  wordSearch?: boolean;
+  /**
+   * INTEGER columns only. Every INTEGER column a deploy creates is already 64-bit; leave this out. Set `64` to upgrade a
+   * column an older install still has as 32-bit (values and linked row ids past 2,147,483,647): its index is rebuilt in
+   * the background and no row is rewritten. A 64-bit column never goes back to 32-bit.
+   */
+  integerBits?: 64;
 }
 
 export interface RlsPolicyProps {
@@ -245,14 +277,23 @@ export interface RlsPolicyProps {
   predicate: Record<string, unknown>;
   /** The project roles the policy applies to (at least one). */
   roles: Ref<Role>[];
-  /** Per-column visibility and masking for these roles. */
+  /** Per-column visibility and masking for these roles. Each names a column of the table, or `id`, `created_at` or `updated_at`. */
   columnRules?: Array<{ columnName: string; visibility?: string; maskStrategy?: string; writable?: boolean }>;
+  /**
+   * Writes are held to rows that match this filter instead of `predicate` (`writeCheck: CUSTOM`). Needs `WRITE` or
+   * `DELETE`.
+   */
+  writePredicate?: Record<string, unknown>;
 }
 
 export interface TableProps {
   name?: string;
   columns: ColumnProps[];
-  /** Accepted by the deploy API, but not applied to the table yet: `unique` is not enforced. */
+  /**
+   * Unique and multi-column indexes, built by the deploy (a unique index the rows already break stops the preview).
+   * An index may also name the built-in columns `id`, `created_at` and `updated_at`, for example
+   * `['request_ref', 'stage', 'updated_at', 'id']` to page through one request's rows in order.
+   */
   indexes?: Array<{ columns: string[]; unique?: boolean }>;
   /** Row-level security: who may read, write or delete which rows. */
   rowLevelSecurity?: Record<string, RlsPolicyProps>;
@@ -265,6 +306,11 @@ export interface TableProps {
   tags?: string[];
   /** Rows can be added but never changed or deleted. */
   appendOnly?: boolean;
+  /**
+   * Only someone with a role on it, or its admins, may use this table. Without it, anyone the table is shared with who has
+   * no role sees every row. A deploy turns this on, never off.
+   */
+  roleOnly?: boolean;
 }
 
 export class Table extends Resource {
@@ -283,6 +329,182 @@ export class Table extends Resource {
     for (const v of props.vectorize ?? []) {
       if (!names.has(v)) throw new Error(`Table ${logicalId}: vectorize column "${v}" is not a column.`);
     }
+    for (const c of props.columns) {
+      const where = `Table ${logicalId}, column "${c.name}"`;
+      if (c.references !== undefined) {
+        if (c.masked) throw new Error(`${where}: a foreign key can't be masked.`);
+        if (refId(c.references) === logicalId) throw new Error(`${where}: a table can't refer to itself.`);
+      }
+      if (c.wordSearch) {
+        if (!c.masked) throw new Error(`${where}: wordSearch needs a masked column.`);
+        if (c.type !== 'SHORT_TEXT' && c.type !== 'LONG_TEXT') throw new Error(`${where}: wordSearch needs SHORT_TEXT or LONG_TEXT.`);
+        if (c.indexed) throw new Error(`${where}: a wordSearch column can't also be indexed.`);
+      }
+      if (c.integerBits !== undefined) {
+        if (c.integerBits !== 64) throw new Error(`${where}: integerBits can only be 64.`);
+        if (c.type !== 'INTEGER') throw new Error(`${where}: integerBits is for INTEGER columns.`);
+      }
+    }
+    const builtIn = new Set(['id', 'created_at', 'updated_at']);
+    for (const [id, p] of Object.entries(props.rowLevelSecurity ?? {})) {
+      const writes = p.operations.some((o) => o === 'WRITE' || o === 'DELETE');
+      if (p.writePredicate !== undefined && !writes) {
+        throw new Error(`Table ${logicalId}: row-level security "${id}" has a writePredicate, so it needs WRITE or DELETE.`);
+      }
+      for (const rule of p.columnRules ?? []) {
+        if (!names.has(rule.columnName) && !builtIn.has(rule.columnName)) {
+          throw new Error(`Table ${logicalId}: a row-level security column rule names "${rule.columnName}", which is not a column.`);
+        }
+      }
+    }
+    for (const ix of props.indexes ?? []) {
+      for (const n of ix.columns) {
+        if (!names.has(n) && !builtIn.has(n)) throw new Error(`Table ${logicalId}: index column "${n}" is not a column.`);
+      }
+      if (ix.columns.every((n) => builtIn.has(n) && !names.has(n))) {
+        throw new Error(`Table ${logicalId}: an index of only built-in columns (${ix.columns.join(', ')}) is already there.`);
+      }
+    }
+  }
+
+  override dependencies(): string[] {
+    const roles = Object.values(this.props.rowLevelSecurity ?? {}).flatMap((p) => refIds(p.roles) ?? []);
+    const tables = this.props.columns.flatMap((c) => (c.references !== undefined ? [refId(c.references)!] : []));
+    return [...roles, ...tables];
+  }
+
+  /** @internal */
+  rlsPolicies(): ManifestV2_rowLevelSecurity[] {
+    return rlsPoliciesOf(this.logicalId, this.props.rowLevelSecurity);
+  }
+}
+
+function rlsPoliciesOf(table: string, policies: Record<string, RlsPolicyProps> | undefined): ManifestV2_rowLevelSecurity[] {
+  const out: ManifestV2_rowLevelSecurity[] = [];
+  const seen = new Set<string>();
+  for (const [id, p] of Object.entries(policies ?? {})) {
+    const roles = refIds(p.roles) ?? [];
+    if (!roles.length) throw new Error(`Table ${table}: row-level security "${id}" needs at least one role.`);
+    const writes = p.operations.some((o) => o === 'WRITE' || o === 'DELETE');
+    if (p.writePredicate !== undefined && !writes) {
+      throw new Error(`Table ${table}: row-level security "${id}" has a writePredicate, so it needs WRITE or DELETE.`);
+    }
+    for (const role of roles) {
+      if (seen.has(role)) throw new Error(`Table ${table}: role "${role}" has two row-level security policies. Combine them into one.`);
+      seen.add(role);
+      out.push({
+        table,
+        role,
+        rowPredicate: p.predicate,
+        ...(p.columnRules ? { columnRules: p.columnRules } : {}),
+        // Read-only leaves writeCheck out: the platform stores none given as NONE.
+        ...(p.writePredicate !== undefined
+          ? { writeCheck: 'CUSTOM' as const, writePredicate: p.writePredicate }
+          : writes ? { writeCheck: 'SAME_AS_READ' as const } : {}),
+      });
+    }
+  }
+  return out;
+}
+
+export type AnalyticsType =
+  | 'STRING'
+  | 'LONG'
+  | 'INT'
+  | 'DOUBLE'
+  | 'DECIMAL'
+  | 'BOOLEAN'
+  | 'DATE'
+  | 'TIMESTAMP'
+  | 'TIMESTAMPTZ'
+  | 'STRING_LIST'
+  | 'JSON'
+  | 'STRUCT'
+  | 'ARRAY'
+  | 'MAP'
+  | 'IP';
+
+/** A type and what it needs: `precision` and `scale` for DECIMAL, `fields` for STRUCT, `elementType` for ARRAY, `valueType` for MAP. */
+export interface AnalyticsShape {
+  type: AnalyticsType;
+  /** DECIMAL: total digits, 1 to 38. */
+  precision?: number;
+  /** DECIMAL: digits after the decimal point. */
+  scale?: number;
+  /** STRUCT: the named fields, in order. */
+  fields?: Array<AnalyticsShape & { name: string; sourceName?: string }>;
+  /** ARRAY: what each item is. */
+  elementType?: AnalyticsShape;
+  /** MAP: what each value is. Keys are always text. */
+  valueType?: AnalyticsShape;
+  /** TIMESTAMP and TIMESTAMPTZ: how a load reads a number. Without it, numbers are refused. */
+  sourceFormat?: 'EPOCH_SECONDS' | 'EPOCH_MILLIS' | 'EPOCH_MICROS';
+}
+
+export interface AnalyticsColumnProps extends AnalyticsShape {
+  /** Lowercase letters, digits and underscores: this is the name SQL uses. */
+  name: string;
+  nullable?: boolean;
+  /** Encrypted, and hidden from people and keys without unmask permission. STRING only. */
+  masked?: boolean;
+  comment?: string;
+  /** The key a load reads this column from, when it isn't the column name. */
+  sourceName?: string;
+  /** Other names agents may use for this column. */
+  synonyms?: string[];
+  /** Holds personal data. */
+  pii?: boolean;
+  /** Unit of measure, such as `USD` or `ms`. */
+  unit?: string;
+}
+
+export interface AnalyticsTableProps {
+  name?: string;
+  columns: AnalyticsColumnProps[];
+  /** The name SQL queries use. Defaults to the table name in snake_case. */
+  sqlName?: string;
+  /** How rows are split into files, at most two. A query that filters on these reads less data. `width` is for BUCKET and TRUNCATE. */
+  partitionBy?: Array<{ column: string; transform?: 'IDENTITY' | 'YEAR' | 'MONTH' | 'DAY' | 'HOUR' | 'BUCKET' | 'TRUNCATE'; width?: number }>;
+  /** The order rows are kept in inside each file. */
+  sortBy?: Array<{ column: string; direction?: 'ASC' | 'DESC'; nullOrder?: 'NULLS_FIRST' | 'NULLS_LAST' }>;
+  /** Row-level security: who may read which rows. */
+  rowLevelSecurity?: Record<string, RlsPolicyProps>;
+}
+
+const SQL_NAME = /^[a-z_][a-z0-9_]{0,62}$/;
+
+/** A columnar table for large volumes of events or records, queried with SQL. Use `Table` for rows people edit. */
+export class AnalyticsTable extends Resource {
+  readonly kind = 'AnalyticsTable' as const;
+  constructor(
+    project: Project,
+    logicalId: string,
+    readonly props: AnalyticsTableProps,
+  ) {
+    super(project, logicalId);
+    const fail = (why: string): never => {
+      throw new Error(`AnalyticsTable ${logicalId}: ${why}`);
+    };
+    if (!props?.columns?.length) fail('needs at least one column.');
+    if (props.sqlName !== undefined && !SQL_NAME.test(props.sqlName)) fail(`sqlName "${props.sqlName}" must use lowercase letters, digits and underscores.`);
+    const columns = new Map<string, AnalyticsColumnProps>();
+    for (const c of props.columns) {
+      if (!SQL_NAME.test(c.name)) fail(`column "${c.name}" must use lowercase letters, digits and underscores.`);
+      if (columns.has(c.name)) fail(`has two columns named "${c.name}".`);
+      if (c.masked && c.type !== 'STRING') fail(`column "${c.name}" can't be masked: only STRING columns can.`);
+      columns.set(c.name, c);
+    }
+    if ((props.partitionBy?.length ?? 0) > 2) fail('can be partitioned by at most two columns.');
+    for (const p of props.partitionBy ?? []) {
+      const needsWidth = p.transform === 'BUCKET' || p.transform === 'TRUNCATE';
+      if (needsWidth && !(p.width && p.width > 0)) fail(`partitionBy "${p.column}" with ${p.transform} needs a width above 0.`);
+    }
+    for (const [setting, list] of [['partitionBy', props.partitionBy], ['sortBy', props.sortBy]] as const) {
+      for (const { column } of list ?? []) {
+        if (!columns.has(column)) fail(`${setting} column "${column}" is not a column.`);
+        if (columns.get(column)!.masked) fail(`${setting} can't use the masked column "${column}".`);
+      }
+    }
   }
 
   override dependencies(): string[] {
@@ -291,25 +513,7 @@ export class Table extends Resource {
 
   /** @internal */
   rlsPolicies(): ManifestV2_rowLevelSecurity[] {
-    const out: ManifestV2_rowLevelSecurity[] = [];
-    const seen = new Set<string>();
-    for (const [id, p] of Object.entries(this.props.rowLevelSecurity ?? {})) {
-      const roles = refIds(p.roles) ?? [];
-      if (!roles.length) throw new Error(`Table ${this.logicalId}: row-level security "${id}" needs at least one role.`);
-      const writes = p.operations.some((o) => o === 'WRITE' || o === 'DELETE');
-      for (const role of roles) {
-        if (seen.has(role)) throw new Error(`Table ${this.logicalId}: role "${role}" has two row-level security policies. Combine them into one.`);
-        seen.add(role);
-        out.push({
-          table: this.logicalId,
-          role,
-          rowPredicate: p.predicate,
-          ...(p.columnRules ? { columnRules: p.columnRules } : {}),
-          ...(writes ? { writeCheck: 'SAME_AS_READ' as const } : {}),
-        });
-      }
-    }
-    return out;
+    return rlsPoliciesOf(this.logicalId, this.props.rowLevelSecurity);
   }
 }
 
@@ -435,7 +639,8 @@ export interface ToolProps {
    * `tool.toolConfig`; either way they are written to `toolConfig`, where the platform reads them.
    */
   tool?: Record<string, unknown>;
-  connectors?: string[];
+  /** The company's connections the tool uses: ExternalConnectors of this project, or their logicalIds. */
+  connectors?: Ref<ExternalConnector>[];
   secrets?: Ref<SecretRef>[];
   /** Verify before use. See {@link AuthGate}. */
   authGate?: AuthGate;
@@ -544,6 +749,12 @@ export interface AgentProps {
   firewall?: Ref<FirewallPolicy> | { name?: string; policy: Record<string, unknown> };
   /** Memory settings, passed to the platform as the agent's `memory`. */
   memory?: boolean | Record<string, unknown>;
+  /** The first thing the agent says (voice and chat). */
+  greeting?: string;
+  /** The voice it speaks with on calls. */
+  voice?: string;
+  /** The most model turns in one reply, tool calls included. At least 1. */
+  maxIterations?: number;
   /** Advanced agent settings, passed through as-is. A key set here wins over the shorthand above. */
   agent?: Record<string, unknown>;
   mcpServer?: Ref<McpServer>;
@@ -572,6 +783,9 @@ function shorthandSettings(p: AgentProps): Record<string, unknown> {
     else out['customModel'] = { modelId: p.model };
   }
   if (p.memory !== undefined) out['memory'] = p.memory;
+  if (p.greeting !== undefined) out['greeting'] = p.greeting;
+  if (p.voice !== undefined) out['voice'] = p.voice;
+  if (p.maxIterations !== undefined) out['maxIterations'] = p.maxIterations;
   // The platform picks MCP or SEARCH itself for an agent bound to a server or a table.
   if (Object.keys(out).length && p.mcpServer === undefined && p.table === undefined) out['agentType'] = 'SIMPLE';
   return out;
@@ -582,6 +796,9 @@ export class Agent extends Resource {
   readonly props: AgentProps;
   constructor(project: Project, logicalId: string, props: AgentProps = {}) {
     super(project, logicalId);
+    if (props.maxIterations !== undefined && !(Number.isInteger(props.maxIterations) && props.maxIterations >= 1)) {
+      throw new Error(`Agent ${logicalId}: maxIterations must be a whole number, at least 1.`);
+    }
     let firewallPolicy = props.firewallPolicy;
     if (props.firewall !== undefined) {
       const f = props.firewall;
@@ -612,15 +829,45 @@ export class Agent extends Resource {
   }
 }
 
+export interface ManagerProps {
+  /** The display name. Default the logicalId. */
+  name?: string;
+  /** How the manager picks an agent. */
+  instructions?: string;
+  /** Other manager settings, passed through as-is. A key set here wins. */
+  manager?: Record<string, unknown>;
+  /** The agents it hands requests to (at least one). */
+  agents: Ref<Agent>[];
+}
+
+/** A manager: one entry point that hands each request to the right one of its agents. */
 export class Manager extends Resource {
   readonly kind = 'Manager' as const;
   constructor(
     project: Project,
     logicalId: string,
-    readonly props: { name?: string; manager?: Record<string, unknown>; agents: Ref<Agent>[] },
+    readonly props: ManagerProps,
   ) {
     super(project, logicalId);
+    if (!props?.agents?.length) throw new Error(`Manager ${logicalId} needs at least one agent.`);
   }
+
+  /**
+   * The manager as deployed: its name and type, then the settings, then its agents. The manager's own `agents` list is
+   * what attaches them (each agentId is swapped for the real id at deploy); agentRefs only orders the deploy.
+   */
+  settings(): Record<string, unknown> {
+    const p = this.props;
+    const out: Record<string, unknown> = {
+      name: p.name ?? this.logicalId,
+      managerType: 'SIMPLE',
+      ...(p.instructions !== undefined ? { instructions: p.instructions } : {}),
+      ...(p.manager ?? {}),
+    };
+    if (!('agents' in out)) out['agents'] = (refIds(p.agents) ?? []).map((agentId) => ({ agentId }));
+    return out;
+  }
+
   override dependencies(): string[] {
     return refIds(this.props.agents) ?? [];
   }
@@ -638,8 +885,9 @@ export interface TriggerProps {
   name?: string;
   description?: string;
   table: Ref<Table>;
-  /** When it fires, for example `ROW_INSERTED` or `ROW_UPDATED`. */
-  type: string;
+  /** When it fires, for example `ROW_INSERTED` or `ROW_UPDATED`. Needed unless `condition` is given. */
+  type?: string;
+  /** The full condition, for example `{ event: 'UPDATE', columns: ['status'] }`, instead of `type`. */
   condition?: Record<string, unknown>;
   action: TriggerAction;
   enabled?: boolean;
@@ -654,6 +902,11 @@ export class Trigger extends Resource {
     readonly props: TriggerProps,
   ) {
     super(project, logicalId);
+    if (!props?.table) throw new Error(`Trigger ${logicalId} needs a table.`);
+    if (!props.type && !props.condition) throw new Error(`Trigger ${logicalId} needs a type, for example ROW_INSERTED, or a condition.`);
+    const a = props.action as Record<string, unknown> | undefined;
+    const actions = a ? ['tool', 'agent', 'manager', 'updateDb'].filter((k) => a[k] !== undefined) : [];
+    if (actions.length !== 1) throw new Error(`Trigger ${logicalId} needs one action: tool, agent, manager or updateDb.`);
   }
   override dependencies(): string[] {
     const a = this.props.action;
@@ -671,6 +924,8 @@ export class ScheduledEvent extends Resource {
     readonly props: { target: Ref<Tool | Agent | Manager>; config: Record<string, unknown> },
   ) {
     super(project, logicalId);
+    if (!props?.target) throw new Error(`ScheduledEvent ${logicalId} needs a target: a tool, agent or manager.`);
+    if (!props.config || !Object.keys(props.config).length) throw new Error(`ScheduledEvent ${logicalId} needs a schedule, for example config: { cron: '0 9 * * MON' }.`);
   }
   override dependencies(): string[] {
     return [refId(this.props.target)!];
@@ -685,6 +940,7 @@ export class Webhook extends Resource {
     readonly props: { target: Ref<Tool | Agent | Manager | Table>; config?: Record<string, unknown> },
   ) {
     super(project, logicalId);
+    if (!props?.target) throw new Error(`Webhook ${logicalId} needs a target: a tool, agent, manager or table.`);
   }
   override dependencies(): string[] {
     return [refId(this.props.target)!];
@@ -706,9 +962,40 @@ export class McpServer extends Resource {
     },
   ) {
     super(project, logicalId);
+    if (!props?.url) throw new Error(`McpServer ${logicalId} needs a url.`);
+    // A stage variable (`{{mcpUrl}}`) is filled in at deploy, so only a literal address is checked here.
+    if (!props.url.startsWith('{{') && !/^https?:\/\//.test(props.url)) throw new Error(`McpServer ${logicalId}: url must start with https:// or http://. Got: ${props.url}`);
   }
   override dependencies(): string[] {
     return this.props.authSecret ? [refId(this.props.authSecret)!] : [];
+  }
+}
+
+export interface ExternalConnectorProps {
+  /** The kind of connection, for example `GMAIL`, `OUTLOOK`, `SLACK` or `HUBSPOT`. */
+  connectorType: string;
+  /** The connection's name in the tenant, when the company has more than one of this type. */
+  connectorName?: string;
+}
+
+/**
+ * A connection the company already has, such as a mailbox or a CRM, for tools to use with `connectors`. A deploy never
+ * creates one or touches its sign-in: it links to the tenant's connection of this type (and name, when you give one).
+ *
+ *   const inbox = new ExternalConnector(project, 'Inbox', { connectorType: 'GMAIL', connectorName: 'Support inbox' });
+ *   new Tool(project, 'ReadMail', { source: 'tools/read-mail.as', connectors: [inbox] });
+ */
+export class ExternalConnector extends Resource {
+  readonly kind = 'ExternalConnector' as const;
+  readonly props: ExternalConnectorProps;
+  constructor(project: Project, logicalId: string, props: ExternalConnectorProps) {
+    super(project, logicalId);
+    if (!props?.connectorType) throw new Error(`ExternalConnector ${logicalId} needs a connectorType, such as GMAIL.`);
+    const type = String(props.connectorType).trim().toUpperCase();
+    if (!/^[A-Z][A-Z0-9_]*$/.test(type)) {
+      throw new Error(`ExternalConnector ${logicalId}: "${props.connectorType}" is not a connector type, such as GMAIL or SLACK.`);
+    }
+    this.props = { ...props, connectorType: type };
   }
 }
 
@@ -745,12 +1032,17 @@ function appAuth(logicalId: string, auth: AppAuth): AppAuth {
 
 export interface AppProps {
   name?: string;
+  description?: string;
   /** The app's source folder, for example `apps/portal`. Its source is uploaded and Autessa builds it on publish. */
   dir: string;
   /** The file served as the app's page, one of its files. Default `index.html`. */
   entry?: string;
   /** For plain static sites: build here with `npm run build` and upload this folder inside `dir` as it is. */
   outDir?: string;
+  /** Publish the pushed files, so visitors get them (default true), or `false` to only push them and publish from Autessa later. */
+  publish?: boolean;
+  /** Whether a deploy deletes the app's files no longer in its folder. The platform does unless this is `false`. */
+  deleteMissingFiles?: boolean;
   /** The company's own address for the app. Needs an `auth.mode` other than `COMPANY_MEMBERS`. */
   customDomain?: string;
   /** Who may open the app, for example `{ mode: 'PUBLIC', publicSlug: 'orders' }`. Leave it out to keep the app's settings as they are. */
@@ -761,7 +1053,7 @@ export interface AppProps {
   /** Deploy order only: the app is deployed after these. Not a grant; see `grants`. */
   tools?: Ref<Tool>[];
   /** Deploy order only: the app is deployed after these. Not a grant; see `grants`. */
-  tables?: Ref<Table>[];
+  tables?: Ref<Table | AnalyticsTable>[];
   /**
    * What the app's visitors may reach, applied on every deploy. Leave it out to keep the app's
    * grants as they are. Not for `COMPANY_MEMBERS` apps, which act as each viewer.
@@ -776,7 +1068,7 @@ export interface AppGrants {
   tools?: Ref<Tool>[];
   agents?: Ref<Agent>[];
   managers?: Ref<Manager>[];
-  tables?: Array<{ table: Ref<Table>; operations: AppTableOperation[] }>;
+  tables?: Array<{ table: Ref<Table | AnalyticsTable>; operations: AppTableOperation[] }>;
 }
 
 const APP_TABLE_OPERATIONS: readonly string[] = ['READ', 'WRITE', 'DELETE'];
@@ -898,7 +1190,7 @@ export interface AppKeyProps {
   /** The tools that may use the sealed key. */
   boundTools: Ref<Tool>[];
   /** What the key may reach, and nothing else. */
-  scopes: Array<{ ref: Ref<Table>; operations?: Array<'READ' | 'WRITE' | 'DELETE'> }>;
+  scopes: Array<{ ref: Ref<Table | AnalyticsTable>; operations?: Array<'READ' | 'WRITE' | 'DELETE'> }>;
   rateLimitPerMinute?: number;
   rateLimitPerDay?: number;
   /** Change this to make a new key. */
@@ -921,6 +1213,141 @@ export class AppKey extends Resource {
   }
   override dependencies(): string[] {
     return [...(refIds(this.props.boundTools) ?? []), ...this.props.scopes.map((s) => refId(s.ref)!)];
+  }
+}
+
+export interface WorkQueueProps {
+  /** Default the logicalId. */
+  name?: string;
+  description?: string;
+  /** `WORKER` (default) for long work, `LAMBDA` for short work. It can't change once the queue exists. */
+  runtime?: 'WORKER' | 'LAMBDA';
+  /** Items at once to start with; left out means no limit. Once someone changes it in the tenant, their value stays. */
+  maxConcurrency?: number;
+  maxAttempts?: number;
+  /** Time limit for each try of an item. */
+  timeoutSeconds?: number;
+  /** Stage names. An earlier stage's items run first. */
+  stages?: string[];
+  /** Hold the queue while a deploy changes the project, and until its upgrade steps are done. */
+  pauseForUpgrades?: boolean;
+  /**
+   * An item queued before a deploy that changed an agent or tool it names (or before a release marked "breaks queued work")
+   * completes without running, with the result `{ skipped: 'STALE_AFTER_UPGRADE' }`. The project queues it again.
+   */
+  staleAfterUpgrade?: boolean;
+  /**
+   * Default true: while the project has a required update or a required upgrade step still to run, new work is refused
+   * (HTTP 409, code `APP_UPDATE_REQUIRED`). Work queued by items already running still goes on.
+   */
+  refuseWhileUpdateRequired?: boolean;
+  /**
+   * Which workers take its items: `INTAKE` only takes new files in, `MODEL_CALLS` is for items that are one AI model call
+   * each, `STANDARD` is everything else. The first two need bulk processing, which Autessa turns on for a company.
+   */
+  workers?: 'STANDARD' | 'INTAKE' | 'MODEL_CALLS';
+}
+
+/** A work queue. Tools and apps name it with `queue.idRef`. */
+export class WorkQueue extends Resource {
+  readonly kind = 'WorkQueue' as const;
+  constructor(
+    project: Project,
+    logicalId: string,
+    readonly props: WorkQueueProps = {},
+  ) {
+    super(project, logicalId);
+    for (const k of ['maxConcurrency', 'maxAttempts', 'timeoutSeconds'] as const) {
+      const v = props[k];
+      if (v !== undefined && (!Number.isInteger(v) || v < 1)) throw new Error(`WorkQueue ${logicalId}: ${k} must be a whole number, 1 or more.`);
+    }
+  }
+}
+
+/**
+ * What a deploy does to a column of a row that is already there:
+ * - `OFFER` (default): the tenant is offered each new version and accepts, declines or merges it.
+ * - `UPDATE_UNLESS_EDITED`: follows the project until the tenant edits it.
+ * - `REPLACE`: always the project's value.
+ * - `ADD`: set when the row is added, then never touched.
+ */
+export type ContentPolicy = 'OFFER' | 'UPDATE_UNLESS_EDITED' | 'REPLACE' | 'ADD';
+const CONTENT_POLICIES: readonly string[] = ['OFFER', 'UPDATE_UNLESS_EDITED', 'REPLACE', 'ADD'];
+
+export interface ContentProps {
+  table: Ref<Table>;
+  /** The `SHORT_TEXT` column that names each row for good, like a prompt's key. */
+  key: string;
+  /** For every column without its own policy. Default `OFFER`. */
+  policy?: ContentPolicy;
+  /** A column's own policy, where it differs. */
+  columns?: Record<string, ContentPolicy>;
+  /** Path to a JSON file with the list of rows, relative to the project. Use it for text that contains `{{...}}`. */
+  source?: string;
+  /** The rows, instead of `source`. */
+  rows?: Array<Record<string, unknown>>;
+}
+
+/**
+ * Rows the project ships into one of its tables, such as prompts or rules the tenant may edit. A deploy adds a row once,
+ * never deletes one, and never brings back one the tenant deleted.
+ */
+export class Content extends Resource {
+  readonly kind = 'Content' as const;
+  constructor(
+    project: Project,
+    logicalId: string,
+    readonly props: ContentProps,
+  ) {
+    super(project, logicalId);
+    if (!props?.table) throw new Error(`Content ${logicalId} needs a table.`);
+    if (!props.key) throw new Error(`Content ${logicalId} needs key, the column that names each row.`);
+    if (!props.source === !props.rows) throw new Error(`Content ${logicalId} needs exactly one of source or rows.`);
+    for (const policy of [props.policy, ...Object.values(props.columns ?? {})]) {
+      if (policy !== undefined && !CONTENT_POLICIES.includes(policy)) throw new Error(`Content ${logicalId}: "${policy}" is not a policy. Use ${CONTENT_POLICIES.join(', ')}.`);
+    }
+    if (props.columns && props.key in props.columns) throw new Error(`Content ${logicalId}: the key column "${props.key}" never changes, so it takes no policy.`);
+  }
+  override dependencies(): string[] {
+    return [refId(this.props.table)!];
+  }
+}
+
+export interface UpgradeStepProps {
+  /** The tool that does the work. */
+  tool: Ref<Tool>;
+  description?: string;
+  /** Let queues marked `pauseForUpgrades` run while this step does. */
+  background?: boolean;
+  /** Also run where the project is deployed for the first time. */
+  newTenants?: boolean;
+  /**
+   * The project's queues take no new work until this step is done. A step that fails shows in the app's update status, and
+   * a company admin's Update tries it again.
+   */
+  required?: boolean;
+}
+
+/**
+ * A change to a tenant's existing data that a release needs once, such as filling a new column. Steps run after the
+ * deploy, in the order you declare them, once per tenant.
+ *
+ * The tool gets `{ stepId, cursor }` (`cursor` is `''` at first) and does one page. It returns
+ * `{ done: true }` when nothing is left, otherwise `{ cursor }` to continue from; `processed` and `total` show progress.
+ * A page can run twice, so make it safe to repeat. A step that ran never runs again: give the next change a new logical id.
+ */
+export class UpgradeStep extends Resource {
+  readonly kind = 'UpgradeStep' as const;
+  constructor(
+    project: Project,
+    logicalId: string,
+    readonly props: UpgradeStepProps,
+  ) {
+    super(project, logicalId);
+    if (!props?.tool) throw new Error(`UpgradeStep ${logicalId} needs a tool.`);
+  }
+  override dependencies(): string[] {
+    return [refId(this.props.tool)!];
   }
 }
 
@@ -951,7 +1378,362 @@ export class FirewallPolicy extends Resource {
   }
 }
 
+// ---------------------------------------------------------------- Large tables and background work
+
+/** A whole number from `least` to `most`, or not set. */
+function whole(where: string, props: object, field: string, least: number, most: number): void {
+  const v = (props as Record<string, unknown>)[field];
+  if (v !== undefined && (!Number.isInteger(v) || (v as number) < least || (v as number) > most)) {
+    throw new Error(`${where}: ${field} must be a whole number from ${least} to ${most}.`);
+  }
+}
+
+export interface LiveCountProps {
+  table: Ref<Table>;
+  /**
+   * Up to 12 columns to count by, first the one most questions name one value of. `only` tells apart just not set, empty
+   * and those values: use it for a column with a different value on every row.
+   */
+  columns: Array<string | { column: string; only: string[] }>;
+}
+
+/** Counts of a table's rows, kept current as rows change, so counting millions of rows is quick. At most 10 per table. */
+export class LiveCount extends Resource {
+  readonly kind = 'LiveCount' as const;
+  constructor(
+    project: Project,
+    logicalId: string,
+    readonly props: LiveCountProps,
+  ) {
+    super(project, logicalId);
+    if (!props?.table) throw new Error(`LiveCount ${logicalId} needs a table.`);
+    if (!props.columns?.length || props.columns.length > 12) throw new Error(`LiveCount ${logicalId} needs 1 to 12 columns.`);
+  }
+  override dependencies(): string[] {
+    return [refId(this.props.table)!];
+  }
+}
+
+export interface ChangeLogProps {
+  table: Ref<Table>;
+  columns: string[];
+}
+
+/**
+ * Keeps every change to these columns: the old and new value, who and when. Entries can't be edited or deleted. One per
+ * table. A masked column's changes are kept without its value.
+ */
+export class ChangeLog extends Resource {
+  readonly kind = 'ChangeLog' as const;
+  constructor(
+    project: Project,
+    logicalId: string,
+    readonly props: ChangeLogProps,
+  ) {
+    super(project, logicalId);
+    if (!props?.table) throw new Error(`ChangeLog ${logicalId} needs a table.`);
+    if (!props.columns?.length) throw new Error(`ChangeLog ${logicalId} needs columns.`);
+  }
+  override dependencies(): string[] {
+    return [refId(this.props.table)!];
+  }
+}
+
+export interface BucketFeedProps {
+  /** Each new file is put here once. */
+  queue: Ref<WorkQueue>;
+  /** Handles one file. */
+  tool: Ref<Tool>;
+  /** The queue stage its items get. */
+  stage?: string;
+  /** Tools whose scripts may read, tag and write files. The handling tool always may. */
+  fileTools?: Array<Ref<Tool>>;
+  /** Tools whose scripts may add, change, test and stop bucket connections. */
+  connectionTools?: Array<Ref<Tool>>;
+  /** How often a watched bucket is checked. Default 5. */
+  checkEveryMinutes?: number;
+  /** How often all of a watched bucket is read again. Default 24. */
+  fullCheckEveryHours?: number;
+  maxAttempts?: number;
+  timeoutSeconds?: number;
+}
+
+/**
+ * What to do with files that arrive in a bucket the company connects. The company adds its buckets in the tenant, through
+ * one of `connectionTools`; a deploy never changes them.
+ */
+export class BucketFeed extends Resource {
+  readonly kind = 'BucketFeed' as const;
+  constructor(
+    project: Project,
+    logicalId: string,
+    readonly props: BucketFeedProps,
+  ) {
+    super(project, logicalId);
+    if (!props?.queue) throw new Error(`BucketFeed ${logicalId} needs a queue.`);
+    if (!props.tool) throw new Error(`BucketFeed ${logicalId} needs a tool.`);
+    whole(`BucketFeed ${logicalId}`, props, 'checkEveryMinutes', 1, 1440);
+    whole(`BucketFeed ${logicalId}`, props, 'fullCheckEveryHours', 1, 720);
+    whole(`BucketFeed ${logicalId}`, props, 'maxAttempts', 1, 100);
+    whole(`BucketFeed ${logicalId}`, props, 'timeoutSeconds', 1, 43200);
+  }
+  override dependencies(): string[] {
+    const { queue, tool, fileTools, connectionTools } = this.props;
+    return [refId(queue)!, refId(tool)!, ...(refIds(fileTools) ?? []), ...(refIds(connectionTools) ?? [])];
+  }
+}
+
+export interface CheckProps {
+  /** Best a queue of its own, so other work can't hold it up. */
+  queue: Ref<WorkQueue>;
+  /** Gets `{ event: 'CHECK', check: <logicalId> }`. */
+  tool: Ref<Tool>;
+  /** 15 seconds to a day. */
+  everySeconds: number;
+  timeoutSeconds?: number;
+}
+
+/**
+ * A tool the platform runs again and again, to find and fix what got stuck. Never two runs at once. After failures it runs
+ * less often, until one works.
+ */
+export class Check extends Resource {
+  readonly kind = 'Check' as const;
+  constructor(
+    project: Project,
+    logicalId: string,
+    readonly props: CheckProps,
+  ) {
+    super(project, logicalId);
+    if (!props?.queue) throw new Error(`Check ${logicalId} needs a queue.`);
+    if (!props.tool) throw new Error(`Check ${logicalId} needs a tool.`);
+    if (props.everySeconds === undefined) throw new Error(`Check ${logicalId} needs everySeconds.`);
+    whole(`Check ${logicalId}`, props, 'everySeconds', 15, 86400);
+    whole(`Check ${logicalId}`, props, 'timeoutSeconds', 1, 43200);
+  }
+  override dependencies(): string[] {
+    return [refId(this.props.queue)!, refId(this.props.tool)!];
+  }
+}
+
+export interface UploadTableProps {
+  table: Ref<Table>;
+  /** With `tool`: the rows an upload adds go on this queue in the same transaction, so none is ever missed. */
+  queue?: Ref<WorkQueue>;
+  /** Gets `{ event: 'UPLOADED', uploadTable: <logicalId>, rowIds: [...] }`. It can run twice for a row. */
+  tool?: Ref<Tool>;
+  priority?: number;
+  maxAttempts?: number;
+  timeoutSeconds?: number;
+  /** A key for this table alone may upload files and do nothing else to it. */
+  uploadKeysOnly?: boolean;
+  /** Keep its events apart from other tables' events. Needs bulk processing, which Autessa turns on for a company. */
+  ownEvents?: boolean;
+  /**
+   * Upload keys: keys the company makes, rotates and revokes from the project's apps, each able to send files into this
+   * table and nothing else. Needs `uploadKeysOnly`. `managedBy` is the project role whose people may make them.
+   * `actsAs` is the role the keys act under, and it must be the narrowest role: nobody assigned to it, no members, and
+   * only `<table>_WRITE` on this table (one policy at most). The two roles must differ.
+   */
+  uploadKeys?: { managedBy: Ref<Role>; actsAs: Ref<Role> };
+}
+
+/** A table files are uploaded into. Rows that an app or tool adds start the table's triggers as usual. */
+export class UploadTable extends Resource {
+  readonly kind = 'UploadTable' as const;
+  constructor(
+    project: Project,
+    logicalId: string,
+    readonly props: UploadTableProps,
+  ) {
+    super(project, logicalId);
+    if (!props?.table) throw new Error(`UploadTable ${logicalId} needs a table.`);
+    if (!props.queue !== !props.tool) throw new Error(`UploadTable ${logicalId} needs both queue and tool, or neither.`);
+    if (props.uploadKeys !== undefined) {
+      const { managedBy, actsAs } = props.uploadKeys ?? ({} as never);
+      if (!props.uploadKeysOnly) throw new Error(`UploadTable ${logicalId}: uploadKeys needs uploadKeysOnly, so its keys can only send files.`);
+      if (!managedBy || !actsAs) {
+        throw new Error(`UploadTable ${logicalId}: uploadKeys needs managedBy (the project role whose people make the keys) and actsAs (the project role the keys act under).`);
+      }
+      if (refId(managedBy) === refId(actsAs)) {
+        throw new Error(`UploadTable ${logicalId}: uploadKeys needs two roles: the keys can't act under the role of the people who make them.`);
+      }
+    }
+    if (!props.queue && !props.uploadKeysOnly && !props.ownEvents) {
+      throw new Error(`UploadTable ${logicalId} sets nothing: give it queue and tool, uploadKeysOnly or ownEvents.`);
+    }
+    whole(`UploadTable ${logicalId}`, props, 'priority', 0, 1000);
+    whole(`UploadTable ${logicalId}`, props, 'maxAttempts', 1, 100);
+    whole(`UploadTable ${logicalId}`, props, 'timeoutSeconds', 1, 43200);
+  }
+  override dependencies(): string[] {
+    const { table, queue, tool, uploadKeys } = this.props;
+    return [table, queue, tool, uploadKeys?.managedBy, uploadKeys?.actsAs].map((x) => refId(x)).filter((x): x is string => !!x);
+  }
+}
+
+export interface NotifyTargetProps {
+  /** What it is for, shown to whoever sets its address. At most 500 characters. */
+  description?: string;
+  /** Tools whose scripts may send to it with `notify.send`. */
+  senderTools?: Array<Ref<Tool>>;
+  /** Tools whose scripts may set, clear and re-key its address (`notify.setUrl`, `clearUrl`, `rotateSecret`). They may send too. */
+  adminTools?: Array<Ref<Tool>>;
+}
+
+/**
+ * A named place the project's scripts send notices to: an outbound webhook, signed and retried until it is delivered. The
+ * company sets its https address in the tenant, through a script of one of `adminTools`; a deploy never sets or reads it.
+ * Each delivery is signed like Autessa's other webhooks, so the receiver checks it with `verifyWebhook` from `@autessa/core`.
+ */
+export class NotifyTarget extends Resource {
+  readonly kind = 'NotifyTarget' as const;
+  constructor(
+    project: Project,
+    logicalId: string,
+    readonly props: NotifyTargetProps = {},
+  ) {
+    super(project, logicalId);
+    const where = `NotifyTarget ${logicalId}`;
+    if ((props.description ?? '').trim().length > 500) throw new Error(`${where}: description is at most 500 characters.`);
+    for (const field of ['senderTools', 'adminTools'] as const) {
+      const ids = refIds(props[field]) ?? [];
+      if (ids.length > 50 || new Set(ids).size !== ids.length) throw new Error(`${where}: ${field} is a list of up to 50 project tools, each once.`);
+    }
+    if (!props.senderTools?.length && !props.adminTools?.length) {
+      throw new Error(`${where} needs senderTools, the project tools that send to it, and adminTools, the ones that set its address.`);
+    }
+  }
+  override dependencies(): string[] {
+    return [...new Set([...(refIds(this.props.senderTools) ?? []), ...(refIds(this.props.adminTools) ?? [])])];
+  }
+}
+
+export type MetricUnit = 'COUNT' | 'SECONDS' | 'MILLISECONDS' | 'BYTES' | 'PERCENT' | 'NONE';
+const METRIC_UNITS: readonly string[] = ['COUNT', 'SECONDS', 'MILLISECONDS', 'BYTES', 'PERCENT', 'NONE'];
+const METRIC_NAME = /^[A-Za-z][A-Za-z0-9_]{0,63}$/;
+const METRIC_DIMENSION = /^[A-Za-z][A-Za-z0-9_]{0,31}$/;
+/** Dimensions the platform adds to every project metric itself. */
+const RESERVED_DIMENSIONS: readonly string[] = ['stage', 'project', 'company', 'pool'];
+/** A dimension value an alarm matches: a short code. */
+const METRIC_VALUE = /^[A-Za-z0-9_.:/-]{1,64}$/;
+
+export interface MetricProps {
+  /** What scripts call it. Default the logicalId. Letters, digits and `_`, starting with a letter, at most 64. */
+  name?: string;
+  /** Default `COUNT`. */
+  unit?: MetricUnit;
+  /** `COUNT` (default) is added up, with `metrics.count`. `GAUGE` is set to a value, with `metrics.gauge`: the last in a minute wins. */
+  kind?: 'COUNT' | 'GAUGE';
+  /**
+   * Up to 3 names a script may split it by, such as `['Lane']`. Values are short codes, and a run may use at most 25 values
+   * of each. `Stage`, `Project`, `Company` and `Pool` are added by the platform, so they can't be used.
+   */
+  dimensions?: string[];
+  description?: string;
+}
+
+/**
+ * A number the project's scripts send with `metrics.count(name, dims?, n?)` or `metrics.gauge(name, value)` /
+ * `metrics.gauge(name, dims, value)`. It is charted per company and project. Only declared names are kept: a script
+ * that sends another name gets `false` and a note in its run's log. At most 50 per project.
+ */
+export class Metric extends Resource {
+  readonly kind = 'Metric' as const;
+  constructor(
+    project: Project,
+    logicalId: string,
+    readonly props: MetricProps = {},
+  ) {
+    super(project, logicalId);
+    const where = `Metric ${logicalId}`;
+    const name = props.name ?? logicalId;
+    if (!METRIC_NAME.test(name)) {
+      throw new Error(`${where}: the name "${name}" must start with a letter and have only letters, digits and _ (at most 64).${props.name === undefined ? ' Set name.' : ''}`);
+    }
+    if (props.unit !== undefined && !METRIC_UNITS.includes(props.unit)) throw new Error(`${where}: unit is one of ${METRIC_UNITS.join(', ')}.`);
+    if (props.kind !== undefined && props.kind !== 'COUNT' && props.kind !== 'GAUGE') throw new Error(`${where}: kind is COUNT (added up) or GAUGE (set to a value).`);
+    const seen = new Set<string>();
+    for (const dim of props.dimensions ?? []) {
+      if (!METRIC_DIMENSION.test(dim)) throw new Error(`${where}: the dimension "${dim}" must start with a letter and have only letters, digits and _ (at most 32).`);
+      if (RESERVED_DIMENSIONS.includes(dim.toLowerCase())) throw new Error(`${where}: the platform adds the dimension "${dim}" itself.`);
+      if (seen.has(dim.toLowerCase())) throw new Error(`${where} lists the dimension "${dim}" twice.`);
+      seen.add(dim.toLowerCase());
+    }
+    if (seen.size > 3) throw new Error(`${where} has ${seen.size} dimensions; at most 3.`);
+  }
+
+  /** What scripts call it. */
+  get name(): string {
+    return this.props.name ?? this.logicalId;
+  }
+}
+
+export type AlarmComparison = 'GT' | 'GTE' | 'LT' | 'LTE';
+
+export interface AlarmProps {
+  /** The project metric it watches: the `Metric`, or its name or logicalId. */
+  metric: Metric | string;
+  /** Only these values of the metric's dimensions, such as `{ Lane: 'long' }`. Left out: all of them together. */
+  dimensions?: Record<string, string>;
+  /** `SUM` (default): added up over a period, and no data is 0. `MAX`: the highest value in a period, and no data never breaches. */
+  statistic?: 'SUM' | 'MAX';
+  threshold: number;
+  /** How a period's value compares with `threshold` when it breaches. */
+  comparison: AlarmComparison;
+  /** How many periods in a row must breach. 1 (default) to 60. */
+  periods?: number;
+  /** How long a period is: whole minutes, 60 to 86400. Default 300. `periods` x `periodSeconds` is at most one day. */
+  periodSeconds?: number;
+  description?: string;
+}
+
+/**
+ * When one of the project's metrics needs a person. It is in ALARM while each of the last `periods` whole periods breaches,
+ * and its state shows on the tenant's Deployments page. At most 50 per project.
+ */
+export class Alarm extends Resource {
+  readonly kind = 'Alarm' as const;
+  constructor(
+    project: Project,
+    logicalId: string,
+    readonly props: AlarmProps,
+  ) {
+    super(project, logicalId);
+    const where = `Alarm ${logicalId}`;
+    if (!props?.metric) throw new Error(`${where} needs metric, the project metric it watches.`);
+    if (typeof props.threshold !== 'number' || !Number.isFinite(props.threshold)) throw new Error(`${where} needs threshold, a number.`);
+    if (!['GT', 'GTE', 'LT', 'LTE'].includes(props.comparison as string)) throw new Error(`${where}: comparison is GT, GTE, LT or LTE.`);
+    if (props.statistic !== undefined && props.statistic !== 'SUM' && props.statistic !== 'MAX') throw new Error(`${where}: statistic is SUM or MAX.`);
+    whole(where, props, 'periods', 1, 60);
+    whole(where, props, 'periodSeconds', 60, 86400);
+    const periodSeconds = props.periodSeconds ?? 300;
+    if (periodSeconds % 60 !== 0) throw new Error(`${where}: periodSeconds is whole minutes (a multiple of 60).`);
+    const window = (props.periods ?? 1) * periodSeconds;
+    if (window > 86400) throw new Error(`${where} looks ${window} seconds back; at most 86400 (one day).`);
+    for (const [dim, value] of Object.entries(props.dimensions ?? {})) {
+      if (typeof value !== 'string' || !METRIC_VALUE.test(value.trim())) {
+        throw new Error(`${where}: the value of ${dim} must be a short code (letters, digits, _ - . : /, at most 64).`);
+      }
+      if (props.metric instanceof Metric && !(props.metric.props.dimensions ?? []).includes(dim)) {
+        throw new Error(`${where}: the metric "${props.metric.name}" has no dimension "${dim}".`);
+      }
+    }
+  }
+  override dependencies(): string[] {
+    return this.props.metric instanceof Metric ? [this.props.metric.logicalId] : [];
+  }
+}
+
 // ---------------------------------------------------------------- Permissions
+
+export interface RoleMembers {
+  table: Ref<Table>;
+  /** Holds the person's account email. */
+  emailColumn: string;
+  /** Every condition must hold: the column's value as text, or text that holds a JSON list with this in it. */
+  where: Array<{ column: string; equals: string } | { column: string; contains: string }>;
+}
 
 export class Role extends Resource {
   readonly kind = 'Role' as const;
@@ -963,6 +1745,8 @@ export class Role extends Resource {
       description?: string;
       /** Who holds the role. */
       assignments?: GrantPrincipal[];
+      /** Also who holds it: the people in a project table, such as a team list. Give that table `roleOnly: true`. */
+      members?: RoleMembers;
       /**
        * Shorthand for table policies: `<table>_READ` (every row, read-only) or `<table>_WRITE` (every row, writable), where
        * `<table>` is a table in this project, or `TABLE` for all of them. The build refuses anything else.
@@ -979,6 +1763,7 @@ export class Role extends Resource {
       name: this.props.name,
       ...(this.props.description ? { description: this.props.description } : {}),
       ...(this.props.assignments?.length ? { assignments: this.props.assignments.map((a) => principalOf(this.project, a)) } : {}),
+      ...(this.props.members ? { members: { ...this.props.members, table: refId(this.props.members.table)! } } : {}),
       ...(this.props.permissions?.length ? { permissions: this.props.permissions } : {}),
     };
   }

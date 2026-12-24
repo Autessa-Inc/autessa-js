@@ -240,7 +240,7 @@ describe('adopt-app: the README and the workflow', () => {
     const text = workflowFor('dev', 'AUTESSA_DEPLOY_KEY_DEV');
     const wf = parseYaml(text);
 
-    expect(DEPLOY_ACTION).toMatch(/^Autessa-Inc\/autessa-deploy-action@[0-9a-f]{40}$/);
+    expect(DEPLOY_ACTION).toMatch(/^Autessa-Inc\/autessa-deploy-action(-internal)?@[0-9a-f]{40}$/);
     expect(Object.keys(wf.on)).toEqual(['pull_request', 'push', 'workflow_dispatch']);
     expect(wf.on.push.branches).toEqual(['main']);
     expect(Object.keys(wf.on.workflow_dispatch.inputs)).toEqual(['adopt', 'allow_widen']);

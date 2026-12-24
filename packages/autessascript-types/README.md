@@ -2,7 +2,7 @@
 
 Part of the official [Autessa TypeScript SDK](https://github.com/Autessa-Inc/autessa-js) for the Autessa enterprise AI agent platform.
 
-Catch mistakes in AutessaScript tools before you deploy them. For developers editing `.as` files in VS Code and other editors: autocomplete and type checks. It covers the whole `autessa.*` SDK (every namespace, method, request and response) and the built-in helpers (`variables`, `response`, `api`, `llm`, `secrets` and the rest).
+Catch mistakes in AutessaScript tools before you deploy them. For developers editing `.as` files in VS Code and other editors: autocomplete and type checks. It covers the whole `autessa.*` SDK (every namespace, method, request and response) and the built-in helpers (`variables`, `response`, `api`, `llm`, `secrets`, `notify`, `metrics`, `queues.headroom`, `files.tables`, `buckets.sendWebhook` and the rest).
 
 ## Quickstart
 

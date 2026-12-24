@@ -1,6 +1,6 @@
 {
   "name": "@autessa/core",
-  "version": "0.2.2",
+  "version": "0.3.0",
   "description": "Autessa client core: auth, retries, typed errors, pagination, webhook verification and generated API models.",
   "license": "Apache-2.0",
   "author": "Autessa, Inc.",

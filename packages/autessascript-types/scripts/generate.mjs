@@ -175,6 +175,74 @@ ${renderTree(tree, '    ')}  }
     [key: string]: any;
   }
 
+  /** A helper's refusal, after JSON.parse. Branch on \`errorCode\`. */
+  interface HelperError {
+    error: true;
+    errorCode: string;
+    errorMessage: string;
+    /** notify: true when trying again later may work (throw, so the work item is tried again). */
+    retry?: boolean;
+  }
+
+  /** One entry of \`notify.targets()\`. */
+  interface NotifyTargetInfo {
+    name: string;
+    description?: string;
+    /** The company has set its address. */
+    webhookSet: boolean;
+    webhookHost?: string;
+    /** This tool may send to it. */
+    maySend: boolean;
+    /** This tool may set, clear and re-key its address. */
+    mayChange: boolean;
+  }
+
+  /** What \`notify.send\` and \`buckets.sendWebhook\` return, after JSON.parse. */
+  type NotifySendResult = { deliveryId: string; queued: true } | { queued: false; skipped: 'NO_URL' } | HelperError;
+
+  /** \`notify.status(deliveryId)\`, after JSON.parse. */
+  interface NotifyDelivery {
+    id: string;
+    status: 'PENDING' | 'SENT' | 'FAILED' | 'DROPPED';
+    event: string;
+    attempts: number;
+    /** The receiver's last HTTP status. */
+    lastStatus?: number;
+    createdAt: string;
+    nextAttemptAt?: string;
+    sentAt?: string;
+  }
+
+  /** The options of \`queues.headroom\`. */
+  interface HeadroomOptions {
+    /** A time zone name such as \`America/Chicago\`. Needed with \`overnight\`. */
+    timeZone?: string;
+    /** From \`startHour\` (0-23) for \`hours\` (0-24), at least \`floor\` calls may start. */
+    overnight?: { startHour: number; hours: number; floor: number };
+  }
+
+  /** \`queues.headroom\`, after JSON.parse. */
+  interface Headroom {
+    /** Start at most this many model calls now. */
+    calls: number;
+    /** false: capacity couldn't be measured, so start one at a time. */
+    measured: boolean;
+    /** Now is inside the overnight window. */
+    overnight: boolean;
+    /** The company's share, in calls; -1 when unknown. */
+    share: number;
+    /** The company's calls running now; -1 when unknown. */
+    inFlight: number;
+  }
+
+  /** \`files.tables\`, after JSON.parse. */
+  interface FileTables {
+    /** Each table's rows of cell text. \`page\` is set for a PDF. */
+    tables: Array<{ page?: number; rows: string[][] }>;
+    /** \`maxRows\` was reached. */
+    truncated: boolean;
+  }
+
   /** The request object passed (as JSON text) to \`api.*\`. */
   interface ApiRequest {
     endpoint: string;
@@ -421,6 +489,86 @@ declare const mathUtils: {
 declare const waitUtils: {
   /** Blocks the script. */
   sleep(milliseconds: number): void;
+};
+
+/**
+ * Signed outbound webhooks to the project's notify targets (\`NotifyTarget\` in the CDK), queued and retried until they are
+ * delivered. Only the tools a target lists may use it. Every call takes and returns JSON text; a failure is a
+ * \`HelperError\` with \`errorCode: 'NOTIFY_ERROR'\` and \`retry\` (true: throw, so the work item is tried again).
+ *
+ *   const r = JSON.parse(notify.send('BatchDone', JSON.stringify({ body: { batch: 42 }, key: 'batch-42' })));
+ *   if (r.error) throw new Error(r.errorMessage);
+ */
+declare const notify: {
+  /** JSON text of \`NotifyTargetInfo[]\`: the project's targets and what this tool may do with each. */
+  targets(): string;
+  /**
+   * Queues a notice. \`optionsJson\`: JSON text of \`{ body, event?, key? }\`: \`body\` is any JSON (at most 64 KB), \`event\`
+   * (default the target's name) up to 64 letters, digits and \`. _ : -\`, and \`key\` queues the same notice once. JSON text of
+   * \`NotifySendResult\`: \`{ queued: false, skipped: 'NO_URL' }\` when the company hasn't set the target's address.
+   */
+  send(target: string, optionsJson: string): string;
+  /** One delivery. JSON text of \`NotifyDelivery\`. */
+  status(deliveryId: string): string;
+  /** Admin tools: sets the target's https address. \`optionsJson\`: JSON text of \`{ url }\`. JSON text of \`{ webhookSet, webhookHost, secret? }\`; the signing secret only the first time. */
+  setUrl(target: string, optionsJson: string): string;
+  /** Admin tools: removes the address. What is still waiting is dropped, and the secret goes too. */
+  clearUrl(target: string): string;
+  /** Admin tools: a new signing secret. JSON text of \`{ secret }\`, shown this once. */
+  rotateSecret(target: string): string;
+};
+
+/**
+ * The project's own metrics (\`Metric\` in the CDK). Only names the project declares are kept; any other call returns false
+ * (never throws) and notes why in the run's log. Dimensions are \`{ Name: 'short-code' }\`.
+ *
+ *   metrics.count('RecordsFinished', { Lane: 'long' }, 3);
+ */
+declare const metrics: {
+  /** Adds \`n\` (default 1) to a COUNT metric. */
+  count(name: string, dimensions?: Record<string, string> | string | null, n?: number): boolean;
+  /** Sets a GAUGE metric for this minute (the last value in the minute wins). */
+  gauge(name: string, value: number): boolean;
+  gauge(name: string, dimensions: Record<string, string> | string | null, value: number): boolean;
+};
+
+/** Work queues. Each call returns JSON text. */
+declare const queues: {
+  /**
+   * How many more model calls this company may start now: the shared spare capacity, never past the company's share, with
+   * an optional overnight floor in the company's own time zone. \`optionsJson\`: JSON text of \`HeadroomOptions\`. JSON text
+   * of \`Headroom\`, or a \`HelperError\` with \`errorCode: 'HEADROOM_ERROR'\`.
+   *
+   *   const h = JSON.parse(queues.headroom(JSON.stringify({ timeZone: 'America/Chicago', overnight: { startHour: 22, hours: 8, floor: 4 } })));
+   */
+  headroom(optionsJson?: string): string;
+  [method: string]: (...args: any[]) => string;
+};
+
+/** Stored files. Each call returns JSON text. */
+declare const files: {
+  /**
+   * The tables of a stored Word (.docx) or PDF file the caller may read. \`optionsJson\`: JSON text of
+   * \`{ pages?: number[] | string, maxRows?: number }\` (\`pages\` like \`'1-3, 7'\`, PDF only; \`maxRows\` default 2,000, at most
+   * 20,000, over all tables). A PDF gives the tables drawn with lines. Up to 25 MB, read within a minute. JSON text of
+   * \`FileTables\`, or a \`HelperError\`.
+   */
+  tables(file: string, optionsJson?: string): string;
+  [method: string]: (...args: any[]) => string;
+};
+
+/** Buckets the company connects (\`BucketFeed\` in the CDK). Each call takes and returns JSON text. */
+declare const buckets: {
+  /** Adds a bucket. Its options may carry \`webhookUrl\`, the connection's own webhook. */
+  connect(feed: string, optionsJson: string): string;
+  /** Changes a connection. \`webhookUrl\` sets its webhook; an empty one removes it. */
+  update(connectionId: string, optionsJson: string): string;
+  /**
+   * A notice to the connection's webhook. \`optionsJson\`: JSON text of \`{ body, event?, key? }\`. JSON text of
+   * \`NotifySendResult\`; read it later with \`notify.status(deliveryId)\`.
+   */
+  sendWebhook(connectionId: string, optionsJson: string): string;
+  [method: string]: (...args: any[]) => string;
 };
 
 `;

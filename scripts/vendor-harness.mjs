@@ -2,11 +2,11 @@
 // autessa-python and autessa-java repos, which run the same fake Autessa for their CDKs, and records where the
 // copies came from: autessa-python gets PROVENANCE.json and THIRD_PARTY_NOTICES.md, autessa-java gets vendored.json
 // (each holds this repo's commit and every vendored file's sha256; both repos' tests check the hashes).
-// Run after `npm run build -w @autessa/cdk`. Usage: node scripts/vendor-harness.mjs [--check]
+// Run after `npm run build -w @autessa/cdk`. Usage: node scripts/vendor-harness.mjs [--check] [--python <repo>] [--java <repo>]
 // With --check it writes nothing and exits 1 when a copy differs from the build or a recorded sha256 is wrong.
 import { createHash } from 'node:crypto';
 import { execFileSync } from 'node:child_process';
-import { cpSync, existsSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -19,10 +19,22 @@ const COPIED_WITH = 'node scripts/vendor-harness.mjs';
 /** Packages bundled inside jiti's own prebuilt dist (not separate modules in the bundle). */
 const JITI_EMBEDS = ['acorn', 'mlly', 'pathe', 'destr', 'std-env'];
 
-const python = join(root, '..', 'autessa-python', 'packages', 'autessa-cdk', 'src', 'autessa', 'cdk', '_harness');
-const java = join(root, '..', 'autessa-java', 'autessa-cdk', 'src', 'main', 'resources', 'com', 'autessa', 'cdk', 'harness');
+// The sibling checkouts, or other checkouts of those repos: --python <dir> and --java <dir> (each a repo root).
+const arg = (name) => {
+  const i = process.argv.indexOf(name);
+  return i < 0 ? undefined : resolve(process.argv[i + 1]);
+};
+const pythonRoot = arg('--python') ?? join(root, '..', 'autessa-python');
+const javaRoot = arg('--java') ?? join(root, '..', 'autessa-java');
+const python = join(pythonRoot, 'packages', 'autessa-cdk', 'src', 'autessa', 'cdk', '_harness');
+const java = join(javaRoot, 'autessa-cdk', 'src', 'main', 'resources', 'com', 'autessa', 'cdk', 'harness');
 
-const sha256 = (path) => createHash('sha256').update(readFileSync(path)).digest('hex');
+/**
+ * A vendored file's bytes with LF line ends. Git stores these files with LF, so the copy, its recorded sha256 and both repos'
+ * tests all use LF: a Windows checkout (CRLF on disk) gives the same hash as Linux CI.
+ */
+const lf = (path) => Buffer.from(readFileSync(path, 'utf8').replace(/\r\n/g, '\n'), 'utf8');
+const sha256 = (path) => createHash('sha256').update(lf(path)).digest('hex');
 const json = (value) => JSON.stringify(value, null, 2) + '\n';
 const commit = () => execFileSync('git', ['-C', root, 'rev-parse', 'HEAD'], { encoding: 'utf8' }).trim();
 
@@ -125,10 +137,10 @@ for (const t of targets) {
     if (!existsSync(from)) throw new Error(`Build first: ${from} is missing.`);
     const to = join(t.dir, file);
     hashes[file] = sha256(from);
-    if (existsSync(to) && readFileSync(from).equals(readFileSync(to))) continue;
+    if (existsSync(to) && lf(from).equals(lf(to))) continue;
     if (check) problem(`out of date: ${to}`);
     else {
-      cpSync(from, to);
+      writeFileSync(to, lf(from));
       console.log(`copied ${to}`);
     }
   }

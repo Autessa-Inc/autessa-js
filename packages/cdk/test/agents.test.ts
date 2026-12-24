@@ -78,7 +78,8 @@ describe('Agent shorthand', () => {
       new Agent(p, 'Small', { instructions: 'Be brief.', tools: [lookup], firewall: { policy: { mode: 'ENFORCE' } }, memory: true });
     });
     const helper = manifest.resources.agents.find((a: any) => a.logicalId === 'Helper');
-    expect(helper.agent).toEqual({ agentInstructions: 'Help with orders.', model: 'BIG_INSTRUCTION_FOLLOWING', agentType: 'SIMPLE', maxIterations: 3, tools: [{ toolId: 'Lookup' }] });
+    // The name goes in the agent payload, where the deploy reads it.
+    expect(helper.agent).toEqual({ name: 'Helper', agentInstructions: 'Help with orders.', model: 'BIG_INSTRUCTION_FOLLOWING', agentType: 'SIMPLE', maxIterations: 3, tools: [{ toolId: 'Lookup' }] });
     expect(helper.toolRefs).toEqual(['Lookup']);
     const small = manifest.resources.agents.find((a: any) => a.logicalId === 'Small');
     expect(small.agent).toMatchObject({ agentInstructions: 'Be brief.', memory: true, agentType: 'SIMPLE' });

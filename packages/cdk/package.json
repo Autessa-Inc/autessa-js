@@ -1,6 +1,6 @@
 {
   "name": "@autessa/cdk",
-  "version": "0.2.2",
+  "version": "0.3.0",
   "description": "Autessa CDK: define tables, tools, agents, apps, phone numbers and permissions in TypeScript, then build, diff and deploy them to one or many tenants.",
   "license": "Apache-2.0",
   "author": "Autessa, Inc.",
@@ -61,8 +61,8 @@
     "typecheck": "tsc -p tsconfig.json"
   },
   "dependencies": {
-    "@autessa/agents": "^0.2.2",
-    "@autessa/core": "^0.2.2",
+    "@autessa/agents": "^0.3.0",
+    "@autessa/core": "^0.3.0",
     "jiti": "^2.7.0",
     "yaml": "^2.9.1"
   },

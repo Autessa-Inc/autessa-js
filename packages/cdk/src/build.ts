@@ -14,6 +14,8 @@ import type {
   McpServer,
   AppKey,
   AuthGate,
+  Content,
+  ExternalConnector,
   PhoneNumber,
   Project,
 } from './constructs';
@@ -23,6 +25,16 @@ import {
   appGrantsManifest,
 } from './constructs';
 import type {
+  Alarm,
+  AnalyticsShape,
+  AnalyticsTable,
+  AnalyticsType,
+  BucketFeed,
+  ChangeLog,
+  Check,
+  LiveCount,
+  Metric,
+  NotifyTarget,
   Role,
   ScheduledEvent,
   SecretRef,
@@ -31,6 +43,9 @@ import type {
   Trigger,
   Type,
   Webhook,
+  UpgradeStep,
+  UploadTable,
+  WorkQueue,
 } from './constructs';
 
 /** A file to upload, addressed by its content hash. */
@@ -86,7 +101,7 @@ function contentType(path: string): string {
 }
 
 /** Kinds the deploy API applies itself: they aren't bundle resources, so they have no dependency entry. */
-const NO_DEPENDENCY_ENTRY = new Set(['Trigger', 'Grant', 'Role', 'RowLevelSecurity', 'ApiKeyScope', 'AppKey']);
+const NO_DEPENDENCY_ENTRY = new Set(['Trigger', 'Grant', 'Role', 'RowLevelSecurity', 'ApiKeyScope', 'AppKey', 'Content', 'UpgradeStep', 'LiveCount', 'ChangeLog', 'BucketFeed', 'Check', 'UploadTable', 'NotifyTarget', 'Metric', 'Alarm']);
 
 export function hashBytes(bytes: Uint8Array): string {
   return `sha256:${createHash('sha256').update(bytes).digest('hex')}`;
@@ -206,16 +221,27 @@ function authGateEntry({ verifierTool, ...gate }: AuthGate): Json {
 }
 
 /** Resource lists the deploy API applies, in manifest order. */
-const RESOURCE_KINDS = ['secretRefs', 'tables', 'types', 'tools', 'agents', 'managers', 'scheduledEvents', 'webhooks', 'mcpServers', 'externalConnectors', 'phoneNumbers', 'appKeys'] as const;
+const RESOURCE_KINDS = ['secretRefs', 'tables', 'types', 'tools', 'agents', 'managers', 'scheduledEvents', 'webhooks', 'mcpServers', 'externalConnectors', 'phoneNumbers', 'appKeys', 'workQueues', 'content', 'upgradeSteps', 'liveCounts', 'changeLogs', 'bucketFeeds', 'checks', 'uploadTables', 'notifyTargets', 'metrics', 'alarms'] as const;
 type ResourceLists = Record<(typeof RESOURCE_KINDS)[number], Json[]>;
 
 const TRIGGER_EVENTS: Record<string, string> = { ROW_INSERTED: 'INSERT', ROW_UPDATED: 'UPDATE', ROW_DELETED: 'DELETE', ROW_CHANGED: 'ANY' };
 
-function columnValue(type: string, v: unknown): Json {
+/**
+ * A column's default as the platform stores a value: `{columnType, integerValue | textValue | ...}`. A value already in
+ * that shape (an object, such as `{ columnType: 'SHORT_TEXT', variableValue: '{{x}}' }`) is kept as it is.
+ */
+function columnValue(type: string, v: unknown, where: string): Json {
   if (v === null || v === undefined) return { columnType: type };
-  if (type === 'INTEGER') return { columnType: type, integerValue: Number(v) };
-  if (type === 'FLOAT') return { columnType: type, floatValue: Number(v) };
-  if (type === 'BOOLEAN') return { columnType: type, booleanValue: v === true || v === 'true' };
+  if (typeof v === 'object' && !Array.isArray(v)) return { ...(v as Json) };
+  const number = (whole: boolean): number => {
+    const text = String(v).trim();
+    const n = typeof v === 'number' ? v : whole && !/^[+-]?\d+$/.test(text) ? NaN : text === '' ? NaN : Number(text);
+    if (!Number.isFinite(n)) throw new Error(`${where}: default ${String(v)} is not a number.`);
+    return whole ? Math.trunc(n) : n;
+  };
+  if (type === 'INTEGER') return { columnType: type, integerValue: number(true) };
+  if (type === 'FLOAT') return { columnType: type, floatValue: number(false) };
+  if (type === 'BOOLEAN') return { columnType: type, booleanValue: v === true || String(v).trim().toLowerCase() === 'true' };
   if (type === 'MULTI_SELECT') return { columnType: type, multiSelectValue: Array.isArray(v) ? v.map(String) : [String(v)] };
   return { columnType: type, textValue: String(v) };
 }
@@ -233,9 +259,13 @@ function tableSchema(t: Table, triggers: Json[]): Json {
         columnType: c.type,
         columnComment: c.comment,
         required: c.nullable === false ? true : undefined,
-        defaultValue: c.default !== undefined ? columnValue(c.type, c.default) : undefined,
+        defaultValue: c.default !== undefined ? columnValue(c.type, c.default, `Table ${t.logicalId}, column "${c.name}"`) : undefined,
         indexed: c.indexed,
         masked: c.masked,
+        wordSearch: c.wordSearch,
+        integerBits: c.integerBits,
+        isForeignKey: c.references !== undefined ? true : undefined,
+        foreignKeyTableId: c.references !== undefined ? refId(c.references) : undefined,
         sensitive: c.sensitive,
         allowedValues: c.options,
         vectorizeField: vectorize.has(c.name) ? true : undefined,
@@ -245,6 +275,60 @@ function tableSchema(t: Table, triggers: Json[]): Json {
     tags: p.tags,
     appendOnly: p.appendOnly,
     dbTriggers: triggers.length ? triggers : undefined,
+  });
+}
+
+const ANALYTICS_COLUMN_TYPES: Record<AnalyticsType, string> = {
+  STRING: 'LONG_TEXT',
+  JSON: 'LONG_TEXT',
+  STRING_LIST: 'LONG_TEXT',
+  STRUCT: 'LONG_TEXT',
+  ARRAY: 'LONG_TEXT',
+  MAP: 'LONG_TEXT',
+  IP: 'SHORT_TEXT',
+  LONG: 'INTEGER',
+  INT: 'INTEGER',
+  DOUBLE: 'FLOAT',
+  DECIMAL: 'FLOAT',
+  BOOLEAN: 'BOOLEAN',
+  DATE: 'DATETIME',
+  TIMESTAMP: 'DATETIME',
+  TIMESTAMPTZ: 'DATETIME',
+};
+
+function analyticsShape(s: AnalyticsShape): Json {
+  return compact({
+    type: s.type,
+    precision: s.precision,
+    scale: s.scale,
+    fields: s.fields?.map((f) => compact({ name: f.name, analytics: analyticsShape(f), sourceName: f.sourceName })),
+    elementType: s.elementType ? analyticsShape(s.elementType) : undefined,
+    valueType: s.valueType ? analyticsShape(s.valueType) : undefined,
+    sourceFormat: s.sourceFormat,
+  });
+}
+
+function analyticsTableSchema(t: AnalyticsTable): Json {
+  const p = t.props;
+  const layout = compact({
+    sqlName: p.sqlName,
+    partitionSpec: p.partitionBy?.map((f) => compact({ column: f.column, transform: f.transform ?? 'IDENTITY', width: f.width })),
+    sortOrder: p.sortBy?.map((f) => compact({ column: f.column, direction: f.direction ?? 'ASC', nullOrder: f.nullOrder })),
+  });
+  return compact({
+    tableName: p.name ?? t.logicalId,
+    dbType: 'ANALYTICS',
+    columnDefinitions: p.columns.map((c) =>
+      compact({
+        columnName: c.name,
+        columnType: ANALYTICS_COLUMN_TYPES[c.type],
+        columnComment: c.comment,
+        required: c.nullable === false ? true : undefined,
+        masked: c.masked,
+        analytics: compact({ ...analyticsShape(c), synonyms: c.synonyms, pii: c.pii, unit: c.unit, sourceName: c.sourceName }),
+      }),
+    ),
+    analytics: Object.keys(layout).length ? layout : undefined,
   });
 }
 
@@ -268,7 +352,7 @@ function triggerDef(t: Trigger): Json {
     triggerName: p.name ?? t.logicalId,
     description: p.description,
     triggerType,
-    condition: p.condition ?? { event: TRIGGER_EVENTS[p.type.toUpperCase()] ?? p.type.toUpperCase() },
+    condition: p.condition ?? { event: TRIGGER_EVENTS[p.type!.toUpperCase()] ?? p.type!.toUpperCase() },
     enabled: p.enabled ?? true,
     priority: p.priority,
     invokeToolActionConfig: 'tool' in a ? triggerTarget(a.config, 'toolExecutionRequest', 'toolId', refId(a.tool)) : undefined,
@@ -314,7 +398,7 @@ function squash(logicalId: string): string {
 }
 
 /** What a project can name with `{{ref:...}}`. */
-const REFERABLE_KINDS = ['tables', 'tools', 'agents', 'managers', 'scheduledEvents', 'webhooks', 'mcpServers', 'externalConnectors'];
+const REFERABLE_KINDS = ['tables', 'tools', 'agents', 'managers', 'scheduledEvents', 'webhooks', 'mcpServers', 'externalConnectors', 'workQueues'];
 const REF_TOKEN = /\{\{\s*ref:([A-Za-z][A-Za-z0-9_.-]*)\s*\}\}/g;
 
 /** The logicalIds a text's `{{ref:...}}` tokens name. */
@@ -338,7 +422,7 @@ function checkReferences(manifest: ManifestV2, files: BuildFile[]): void {
   const problems: string[] = [];
   const check = (where: string, text: string): void => {
     for (const name of referencesIn(text)) {
-      if (!known.has(name)) problems.push(`${where} names {{ref:${name}}}, which is not a project table, tool, agent, manager, schedule, webhook, MCP server or app.`);
+      if (!known.has(name)) problems.push(`${where} names {{ref:${name}}}, which is not a project table, tool, agent, manager, schedule, webhook, MCP server, work queue or app.`);
     }
   };
   for (const t of m.resources?.['tools'] ?? []) {
@@ -377,6 +461,73 @@ function checkRolePermissions(manifest: ManifestV2): void {
   }
 }
 
+/** The name a project metric can't take: the platform's own count of alarms. */
+const RESERVED_METRIC_NAMES = ['ProjectAlarmsInAlarm'];
+
+/**
+ * Refuses metrics and alarms the deploy API would: too many, two metrics with one name, a name the platform keeps, and an
+ * alarm that watches no declared metric or a dimension its metric doesn't have.
+ */
+function checkProjectMetrics(manifest: ManifestV2): void {
+  const res = (manifest as unknown as { resources?: { metrics?: Json[]; alarms?: Json[] } }).resources ?? {};
+  const metrics = res.metrics ?? [];
+  const alarms = res.alarms ?? [];
+  if (metrics.length > 50) throw new Error(`The project declares ${metrics.length} metrics; at most 50.`);
+  if (alarms.length > 50) throw new Error(`The project declares ${alarms.length} alarms; at most 50.`);
+  const nameOf = (m: Json): string => String(m['name'] ?? m['logicalId']);
+  const byName = new Map<string, Json>();
+  for (const m of metrics) {
+    const name = nameOf(m);
+    if (RESERVED_METRIC_NAMES.some((r) => r.toLowerCase() === name.toLowerCase())) {
+      throw new Error(`Metric "${String(m['logicalId'])}": "${name}" is a name the platform keeps for its own metrics. Pick another.`);
+    }
+    if (byName.has(name.toLowerCase())) throw new Error(`Two metrics are named "${name}".`);
+    byName.set(name.toLowerCase(), m);
+  }
+  for (const a of alarms) {
+    const watched = String(a['metric']);
+    const m = metrics.find((x) => nameOf(x) === watched) ?? metrics.find((x) => x['logicalId'] === watched);
+    if (!m) throw new Error(`Alarm "${String(a['logicalId'])}" watches "${watched}", which isn't one of the project's metrics.`);
+    const dims = (m['dimensions'] as string[] | undefined) ?? [];
+    for (const dim of Object.keys((a['dimensions'] as Json | undefined) ?? {})) {
+      if (!dims.includes(dim)) throw new Error(`Alarm "${String(a['logicalId'])}": the metric "${nameOf(m)}" has no dimension "${dim}".`);
+    }
+  }
+}
+
+/**
+ * Upload keys act with nobody behind them, so the deploy API holds the role they act under (`actsAs`) to the narrowest
+ * shape: a project role nobody holds, whose only access is writing the upload table, in one policy. Refused here first.
+ */
+function checkUploadKeyRoles(manifest: ManifestV2): void {
+  const m = manifest as unknown as { resources?: { uploadTables?: Json[] }; permissions?: { roles?: Json[]; rowLevelSecurity?: Json[] } };
+  const roles = new Map((m.permissions?.roles ?? []).map((r) => [String(r['logicalId']), r]));
+  const rls = m.permissions?.rowLevelSecurity ?? [];
+  for (const u of m.resources?.uploadTables ?? []) {
+    const keys = u['uploadKeys'] as { managedBy?: string; actsAs?: string } | undefined;
+    if (!keys) continue;
+    const where = `Upload table "${String(u['logicalId'])}": uploadKeys `;
+    const table = String(u['table']);
+    if (!u['uploadKeysOnly']) throw new Error(`${where}needs uploadKeysOnly, so its keys can only send files.`);
+    if (keys.managedBy === keys.actsAs) throw new Error(`${where}needs two roles: the keys can't act under the role of the people who make them.`);
+    if (!roles.has(String(keys.managedBy))) throw new Error(`${where}managedBy names "${String(keys.managedBy)}", which isn't a project role.`);
+    const role = roles.get(String(keys.actsAs));
+    if (!role) throw new Error(`${where}actsAs names "${String(keys.actsAs)}", which isn't a project role.`);
+    const narrow = `${where}actsAs role "${String(keys.actsAs)}" must be only "${table}_WRITE": `;
+    if (((role['assignments'] as unknown[] | undefined) ?? []).length || role['members']) throw new Error(`${narrow}nobody may hold it but the keys.`);
+    const permissions = (role['permissions'] as string[] | undefined) ?? [];
+    for (const p of permissions) {
+      if (squash(p.trim()) !== squash(`${table}_WRITE`)) throw new Error(`${narrow}it also has "${p}".`);
+    }
+    const policies = (role['tablePolicies'] as Json[] | undefined) ?? [];
+    for (const tp of policies) if (tp['table'] !== table) throw new Error(`${narrow}it also reaches table "${String(tp['table'])}".`);
+    if (policies.length > 1) throw new Error(`${narrow}it has more than one policy.`);
+    const own = rls.filter((r) => r['role'] === keys.actsAs);
+    for (const r of own) if (r['table'] !== table) throw new Error(`${narrow}rowLevelSecurity gives it table "${String(r['table'])}".`);
+    if (!policies.length && !permissions.length && !own.length) throw new Error(`${narrow}it has no policy, so its keys couldn't add a file.`);
+  }
+}
+
 function manifestFiles(files: FileCollector): { list: BuildFile[]; refs: Array<{ path: string; hash: string; size?: number }> } {
   const list = [...files.files.values()].sort((a, b) => a.path.localeCompare(b.path));
   return { list, refs: list.map((f) => compact({ path: f.path, hash: f.hash, size: f.size })) };
@@ -395,7 +546,7 @@ export function projectToManifest(project: Project, projectDir: string, opts: Bu
   };
   const r = Object.fromEntries(RESOURCE_KINDS.map((k) => [k, [] as Json[]])) as ResourceLists;
   const apps: Json[] = [];
-  const permissions = { roles: [] as Json[], grants: [] as Json[], rowLevelSecurity: [] as Json[], apiKeyScopes: [] as Json[] };
+  const permissions = { roles: [] as Json[], grants: [] as Json[], rowLevelSecurity: [] as Json[], apiKeyScopes: [] as Json[], roleOnlyTables: [] as string[] };
   const firewallPolicies: Json[] = [];
   const deps: Record<string, string[]> = {};
   const triggersByTable = new Map<string, Trigger[]>();
@@ -426,6 +577,11 @@ export function projectToManifest(project: Project, projectDir: string, opts: Bu
         triggerRefs: triggers.length ? triggers.map((t) => t.logicalId) : undefined,
       }));
       permissions.rowLevelSecurity.push(...res.rlsPolicies());
+      if (res.props.roleOnly) permissions.roleOnlyTables.push(res.logicalId);
+    } else if (res0.kind === 'AnalyticsTable') {
+      const res = res0 as AnalyticsTable;
+      r.tables.push({ logicalId: res.logicalId, schema: analyticsTableSchema(res) });
+      permissions.rowLevelSecurity.push(...res.rlsPolicies());
     } else if (res0.kind === 'Trigger') {
       // Written into its table's schema (dbTriggers) above.
     } else if (res0.kind === 'Type') {
@@ -454,7 +610,7 @@ export function projectToManifest(project: Project, projectDir: string, opts: Bu
           authGate: gate ? authGateEntry(gate) : undefined,
         }),
         source: f ? { path: f.path, hash: f.hash } : undefined,
-        connectorRefs: p.connectors,
+        connectorRefs: p.connectors?.length ? refIds(p.connectors) : undefined,
       }));
     } else if (res0.kind === 'Agent') {
       const res = res0 as Agent;
@@ -468,12 +624,13 @@ export function projectToManifest(project: Project, projectDir: string, opts: Bu
       }
       // The agent's own `tools` is what attaches them: each toolId is swapped for the real id at deploy.
       const toolRefs = refIds(p.tools);
-      const settings = res.settings();
-      const agent = toolRefs?.length ? { ...(settings ?? {}), tools: toolRefs.map((toolId) => ({ toolId })) } : settings;
-      r.agents.push(compact({ logicalId: res.logicalId, name: p.name ?? res.logicalId, agent, toolRefs, mcpServerRef: refId(p.mcpServer), autessaDbTableRef: refId(p.table) }));
+      // The deploy reads the agent's name from `agent`; a top-level name is ignored.
+      const agent = { name: p.name ?? res.logicalId, ...(res.settings() ?? {}), ...(toolRefs?.length ? { tools: toolRefs.map((toolId) => ({ toolId })) } : {}) };
+      r.agents.push(compact({ logicalId: res.logicalId, agent, toolRefs, mcpServerRef: refId(p.mcpServer), autessaDbTableRef: refId(p.table) }));
     } else if (res0.kind === 'Manager') {
       const res = res0 as Manager;
-      r.managers.push(compact({ logicalId: res.logicalId, name: res.props.name ?? res.logicalId, manager: res.props.manager, agentRefs: refIds(res.props.agents) }));
+      // The deploy reads the name and the agents from `manager`; a top-level name is ignored.
+      r.managers.push({ logicalId: res.logicalId, manager: res.settings(), agentRefs: refIds(res.props.agents)! });
     } else if (res0.kind === 'ScheduledEvent') {
       const res = res0 as ScheduledEvent;
       r.scheduledEvents.push({ logicalId: res.logicalId, config: res.props.config, targetRef: refId(res.props.target)! });
@@ -484,6 +641,9 @@ export function projectToManifest(project: Project, projectDir: string, opts: Bu
       const res = res0 as McpServer;
       const p = res.props;
       r.mcpServers.push(compact({ logicalId: res.logicalId, name: p.name ?? res.logicalId, description: p.description, mcpServerUrl: p.url, authType: p.authType, transportType: p.transportType, authSecretRef: refId(p.authSecret) }));
+    } else if (res0.kind === 'ExternalConnector') {
+      const { connectorName, connectorType } = (res0 as ExternalConnector).props;
+      r.externalConnectors.push(compact({ logicalId: res0.logicalId, connectorName, connectorType }));
     } else if (res0.kind === 'App') {
       const res = res0 as App;
       const p = res.props;
@@ -499,9 +659,10 @@ export function projectToManifest(project: Project, projectDir: string, opts: Bu
         compact({
           logicalId: res.logicalId,
           name: p.name ?? res.logicalId,
-          description: p.definition?.['description'] as string | undefined,
+          description: p.description ?? (p.definition?.['description'] as string | undefined),
           files: appFiles,
-          publish: true,
+          publish: p.publish ?? true,
+          deleteMissingFiles: p.deleteMissingFiles,
           entry: entry === DEFAULT_APP_ENTRY ? undefined : entry,
           customDomain: p.customDomain,
           auth: p.auth,
@@ -514,6 +675,49 @@ export function projectToManifest(project: Project, projectDir: string, opts: Bu
         logicalId: k.logicalId, name: k.props.name, secretName: k.props.secretName, allowedHosts: k.props.allowedHosts, boundTools: refIds(k.props.boundTools),
         scopes: k.props.scopes.map((s) => compact({ ref: refId(s.ref), operations: s.operations })),
         rateLimitPerMinute: k.props.rateLimitPerMinute, rateLimitPerDay: k.props.rateLimitPerDay, rotation: k.props.rotation,
+      }));
+    } else if (res0.kind === 'WorkQueue') {
+      const q = res0 as WorkQueue;
+      r.workQueues.push(compact({ logicalId: q.logicalId, ...q.props, name: q.props.name ?? q.logicalId }));
+    } else if (res0.kind === 'UpgradeStep') {
+      const { tool, ...rest } = (res0 as UpgradeStep).props;
+      r.upgradeSteps.push(compact({ logicalId: res0.logicalId, tool: refId(tool), ...rest }));
+    } else if (res0.kind === 'LiveCount') {
+      const { table, columns } = (res0 as LiveCount).props;
+      r.liveCounts.push(compact({ logicalId: res0.logicalId, table: refId(table), columns }));
+    } else if (res0.kind === 'ChangeLog') {
+      const { table, columns } = (res0 as ChangeLog).props;
+      r.changeLogs.push(compact({ logicalId: res0.logicalId, table: refId(table), columns }));
+    } else if (res0.kind === 'BucketFeed') {
+      const { queue, tool, fileTools, connectionTools, ...rest } = (res0 as BucketFeed).props;
+      r.bucketFeeds.push(compact({
+        logicalId: res0.logicalId, queue: refId(queue), tool: refId(tool), fileTools: refIds(fileTools), connectionTools: refIds(connectionTools), ...rest,
+      }));
+    } else if (res0.kind === 'Check') {
+      const { queue, tool, ...rest } = (res0 as Check).props;
+      r.checks.push(compact({ logicalId: res0.logicalId, queue: refId(queue), tool: refId(tool), ...rest }));
+    } else if (res0.kind === 'UploadTable') {
+      const { table, queue, tool, uploadKeys, ...rest } = (res0 as UploadTable).props;
+      r.uploadTables.push(compact({
+        logicalId: res0.logicalId, table: refId(table), queue: refId(queue), tool: refId(tool), ...rest,
+        uploadKeys: uploadKeys ? { managedBy: refId(uploadKeys.managedBy)!, actsAs: refId(uploadKeys.actsAs)! } : undefined,
+      }));
+    } else if (res0.kind === 'NotifyTarget') {
+      const { description, senderTools, adminTools } = (res0 as NotifyTarget).props;
+      r.notifyTargets.push(compact({ logicalId: res0.logicalId, description, senderTools: refIds(senderTools), adminTools: refIds(adminTools) }));
+    } else if (res0.kind === 'Metric') {
+      const m = res0 as Metric;
+      r.metrics.push(compact({ logicalId: m.logicalId, ...m.props, name: m.props.name, dimensions: m.props.dimensions?.length ? m.props.dimensions : undefined }));
+    } else if (res0.kind === 'Alarm') {
+      const { metric, ...rest } = (res0 as Alarm).props;
+      r.alarms.push(compact({ logicalId: res0.logicalId, metric: typeof metric === 'string' ? metric : metric.name, ...rest }));
+    } else if (res0.kind === 'Content') {
+      const c = res0 as Content;
+      const p = c.props;
+      const f = p.source ? files.add(resolve(projectDir, p.source), p.source) : undefined;
+      r.content.push(compact({
+        logicalId: c.logicalId, table: refId(p.table), key: p.key, policy: p.policy, columns: p.columns,
+        source: f ? { path: f.path, hash: f.hash } : undefined, rows: p.rows as unknown as Json[] | undefined,
       }));
     } else if (res0.kind === 'PhoneNumber') {
       r.phoneNumbers.push(phoneNumberEntry(res0 as PhoneNumber));
@@ -553,6 +757,8 @@ export function projectToManifest(project: Project, projectDir: string, opts: Bu
   }) as unknown as ManifestV2;
   checkRolePermissions(manifest);
   checkReferences(manifest, list);
+  checkProjectMetrics(manifest);
+  checkUploadKeyRoles(manifest);
   return { manifest: normalizePlaceholders(manifest), files: list, warnings };
 }
 
@@ -591,14 +797,16 @@ export function yamlToManifest(doc: Record<string, unknown>, projectDir: string,
       }
     }
   }
-  for (const t of [...(resources['tools'] ?? []), ...(resources['types'] ?? [])]) {
+  for (const t of [...(resources['tools'] ?? []), ...(resources['types'] ?? []), ...(resources['content'] ?? [])]) {
     const src = t['source'];
     const path = typeof src === 'string' ? src : src && typeof src === 'object' ? ((src as Json)['path'] as string | undefined) : undefined;
     if (path) {
       const f = files.add(resolve(projectDir, path), path);
       t['source'] = { path: f.path, hash: f.hash };
+      // A sourceHash from a pulled autessa.yaml is stale once the file is hashed again: source.hash is the one sent.
+      delete t['sourceHash'];
     }
-    delete t['sourceHash'];
+    // With no source file, a sourceHash names a file the platform already has, and the deploy reads it: it is kept.
   }
   const outApps: Json[] = [];
   for (const a0 of apps) {
@@ -655,6 +863,8 @@ export function yamlToManifest(doc: Record<string, unknown>, projectDir: string,
   for (const role of (doc['permissions'] as { roles?: Json[] } | undefined)?.roles ?? []) check(role['logicalId'], 'permissions.roles');
   checkRolePermissions(manifest);
   checkReferences(manifest, list);
+  checkProjectMetrics(manifest);
+  checkUploadKeyRoles(manifest);
   return { manifest: normalizePlaceholders(manifest), files: list, warnings };
 }
 

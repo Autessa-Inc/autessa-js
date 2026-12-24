@@ -26,6 +26,7 @@ export {
   type AutessaErrorInit,
   type ErrorContext,
 } from './errors';
+export { EXTRA_HEADERS_ENV, extraHeadersFromEnv, mergeHeaders } from './extraHeaders';
 export {
   KEY_REQUIREMENTS,
   DEVELOPER_KEY_URL,

@@ -49,6 +49,9 @@ const SECRET = /\{\{\s*secret:([A-Za-z][A-Za-z0-9_.-]{0,99})\s*\}\}/g;
 const VARIABLE = /\{\{\s*([A-Za-z_][A-Za-z0-9_.-]*)\s*\}\}/g;
 const SECRET_CALL = /\bsecrets\.(?:ref|verifyHmacSha256|verifyHmac|hmac|signJwtHs256)\(\s*(['"])([^'"]+)\1/g;
 const LITERAL_TOOL = /\btools\.invokeById\(\s*(['"])(?!\{\{)([^'"]+)\1/g;
+const METRIC_CALL = /\bmetrics\.(?:count|gauge)\(\s*(['"])([A-Za-z][A-Za-z0-9_]*)\1/g;
+/** Columns every table has, which an index may name. */
+const BUILT_IN_COLUMNS = ['id', 'created_at', 'updated_at'];
 const LEVELS = ['VIEW', 'READ', 'USE', 'WRITE', 'EDIT', 'PUBLISH', 'ADMIN'];
 const TEXT_TYPES = ['SHORT_TEXT', 'LONG_TEXT', 'ULTRA_LONG_TEXT'];
 /** Fields that name another resource by its logicalId. */
@@ -135,7 +138,7 @@ export function checkManifest(input: CheckInput): CheckResult {
     if (Array.isArray(t.seedData) && t.seedData.length) error('SEED_DATA', `Table "${id}": seedData isn't loaded by a deploy, so these rows would never appear. Remove it, and load the rows with a tool.`);
     for (const index of schema.indexes ?? []) {
       const list: string[] = index.columns ?? [];
-      const missing = list.find((name) => !columns.some((c) => nameOf(c) === name));
+      const missing = list.find((name) => !BUILT_IN_COLUMNS.includes(name) && !columns.some((c) => nameOf(c) === name));
       if (!list.length) error('BAD_INDEX', `Table "${id}": an index must name at least one column.`);
       else if (new Set(list).size !== list.length) error('BAD_INDEX', `Table "${id}": the index on "${list.join(', ')}" names a column twice.`);
       else if (missing !== undefined) error('BAD_INDEX', `Table "${id}": the index names "${missing}", which is not one of its columns.`);
@@ -174,6 +177,8 @@ export function checkManifest(input: CheckInput): CheckResult {
 
   // Tools
   const usedSecrets = new Set<string>();
+  /** What scripts may call metrics.count and metrics.gauge with: the project's declared metric names. */
+  const metricNames = new Set<string>((res.metrics ?? []).map((x: Json) => String(x.name ?? x.logicalId)));
   for (const t of res.tools ?? []) {
     const id = String(t.logicalId);
     const where = `Tool "${id}"`;
@@ -217,6 +222,9 @@ export function checkManifest(input: CheckInput): CheckResult {
     for (const s of matchAll(SECRET_CALL, code)) {
       usedSecrets.add(s[2]!);
       if (!s[2]!.includes('{{') && !secretNames.has(s[2]!) && !sealedByDeploy.has(s[2]!)) error('MISSING_SECRET', `${where} uses secret "${s[2]}", which no SecretRef in the project names.`);
+    }
+    for (const name of new Set(matchAll(METRIC_CALL, code).map((x) => x[2]!))) {
+      if (!metricNames.has(name)) warn('UNDECLARED_METRIC', `${where} sends metric "${name}", which the project doesn't declare, so it isn't kept. Add a Metric named "${name}".`);
     }
     for (const l of matchAll(LITERAL_TOOL, code)) warn('HARD_CODED_ID', `${where} hard-codes tool id "${l[2]}". Ids differ per tenant; use {{ref:<tool>}}.`);
     // A library may set the response for it, so a call to a shared helper counts; only defining `main` doesn't run anything.
@@ -264,6 +272,80 @@ export function checkManifest(input: CheckInput): CheckResult {
     }
   }
 
+  for (const u of res.upgradeSteps ?? []) {
+    if (kindOf.get(String(u.tool)) !== 'tools') error('BAD_REFERENCE', `Upgrade step "${String(u.logicalId)}": "${String(u.tool)}" is not a project tool.`);
+  }
+
+  // Live counts, change logs, bucket feeds, checks and upload tables
+  const names = (where: string, kind: string, called: string, ids: unknown[]): void => {
+    for (const id of ids) if (id !== undefined && kindOf.get(String(id)) !== kind) error('BAD_REFERENCE', `${where}: "${String(id)}" is not a project ${called}.`);
+  };
+  const hasColumns = (where: string, table: string, used: string[]): void => {
+    const known = new Set((columnsOf.get(table) ?? []).map((c) => String(c.columnName ?? c.name)));
+    for (const name of used) if (known.size && !known.has(name)) error('BAD_COLUMN', `${where}: column "${name}" is not on table "${table}".`);
+  };
+  const onePerTable = (entries: Json[], what: string): void => {
+    const seen = new Set<string>();
+    for (const e of entries) {
+      if (seen.has(String(e.table))) error('TWICE', `The table "${String(e.table)}" has two ${what}.`);
+      seen.add(String(e.table));
+    }
+  };
+  for (const c of res.liveCounts ?? []) {
+    const where = `Live count "${String(c.logicalId)}"`;
+    names(where, 'tables', 'table', [c.table]);
+    hasColumns(where, String(c.table), (c.columns ?? []).map((x: Json) => String(x.column ?? x)));
+  }
+  for (const c of res.changeLogs ?? []) {
+    const where = `Change log "${String(c.logicalId)}"`;
+    names(where, 'tables', 'table', [c.table]);
+    hasColumns(where, String(c.table), c.columns ?? []);
+  }
+  onePerTable(res.changeLogs ?? [], 'change logs');
+  for (const b of res.bucketFeeds ?? []) {
+    const where = `Bucket feed "${String(b.logicalId)}"`;
+    names(where, 'workQueues', 'work queue', [b.queue]);
+    names(where, 'tools', 'tool', [b.tool, ...(b.fileTools ?? []), ...(b.connectionTools ?? [])]);
+  }
+  for (const c of res.checks ?? []) {
+    const where = `Check "${String(c.logicalId)}"`;
+    names(where, 'workQueues', 'work queue', [c.queue]);
+    names(where, 'tools', 'tool', [c.tool]);
+  }
+  for (const u of res.uploadTables ?? []) {
+    const where = `Upload table "${String(u.logicalId)}"`;
+    names(where, 'tables', 'table', [u.table]);
+    names(where, 'workQueues', 'work queue', [u.queue]);
+    names(where, 'tools', 'tool', [u.tool]);
+  }
+  onePerTable(res.uploadTables ?? [], 'upload tables');
+  for (const u of res.uploadTables ?? []) {
+    if (!u.uploadKeys) continue;
+    const where = `Upload table "${String(u.logicalId)}": uploadKeys`;
+    for (const field of ['managedBy', 'actsAs']) {
+      if (kindOf.get(String(u.uploadKeys[field])) !== 'roles') error('BAD_REFERENCE', `${where} ${field} names "${String(u.uploadKeys[field])}", which isn't a project role.`);
+    }
+  }
+  for (const n of res.notifyTargets ?? []) names(`Notify target "${String(n.logicalId)}"`, 'tools', 'tool', [...(n.senderTools ?? []), ...(n.adminTools ?? [])]);
+
+  // Content
+  for (const c of res.content ?? []) {
+    const where = `Content "${String(c.logicalId)}"`;
+    const table = String(c.table);
+    if (kindOf.get(table) !== 'tables') {
+      error('BAD_REFERENCE', `${where}: "${table}" is not a project table.`);
+      continue;
+    }
+    const types = new Map((columnsOf.get(table) ?? []).map((col) => [String(col.columnName ?? col.name), String(col.columnType ?? col.type)]));
+    if (types.get(String(c.key)) !== 'SHORT_TEXT') error('BAD_CONTENT', `${where}: key "${String(c.key)}" must be a SHORT_TEXT column of "${table}".`);
+    const used = new Set<string>([...Object.keys(c.columns ?? {}), ...(c.rows ?? []).flatMap((row: Json) => Object.keys(row))]);
+    for (const name of used) if (!types.has(name)) error('BAD_COLUMN', `${where}: column "${name}" is not on table "${table}".`);
+    const keys = (c.rows ?? []).map((row: Json) => String(row[c.key] ?? '').trim());
+    if (keys.includes('')) error('BAD_CONTENT', `${where}: every row needs "${String(c.key)}".`);
+    const twice = keys.find((k: string, i: number) => k && keys.indexOf(k) !== i);
+    if (twice !== undefined) error('BAD_CONTENT', `${where} has two rows with ${String(c.key)} "${twice}".`);
+  }
+
   // Secrets
   for (const name of secretNames) {
     if (input.localSecrets === null) warn('NO_LOCAL_SECRET', `SecretRef "${name}": there is no .env.test, so nothing checks its value here. The deploy needs it in the tenant.`);
@@ -301,7 +383,15 @@ export function checkManifest(input: CheckInput): CheckResult {
     }
   };
   const roles = new Set<string>((p.roles ?? []).map((r: Json) => String(r.logicalId)));
+  for (const t of p.roleOnlyTables ?? []) names('roleOnlyTables', 'tables', 'table', [t]);
   for (const r of p.roles ?? []) {
+    if (r.members) {
+      const where = `Role "${String(r.logicalId)}": members`;
+      names(where, 'tables', 'table', [r.members.table]);
+      hasColumns(where, String(r.members.table), [r.members.emailColumn, ...(r.members.where ?? []).map((c: Json) => c.column)].map(String));
+      if (!(r.members.where ?? []).length) error('BAD_ROLE', `${where} need a where, such as the column that names the role.`);
+      if (!(p.roleOnlyTables ?? []).includes(r.members.table)) error('BAD_ROLE', `${where} come from "${String(r.members.table)}", so make it roleOnly. Otherwise anyone who can write to it could give themselves the role.`);
+    }
     for (const tp of r.tablePolicies ?? []) {
       tableOk(`Role "${String(r.logicalId)}"`, String(tp.table), tp.columnRules);
       predicateOk(`Role "${String(r.logicalId)}"`, tp.rowPredicate);
@@ -315,7 +405,7 @@ export function checkManifest(input: CheckInput): CheckResult {
   for (const g of p.grants ?? []) {
     const kind = kindOf.get(String(g.resource));
     if (!kind || kind === 'roles') error('BAD_REFERENCE', `A grant names "${String(g.resource)}", which is not a project resource.`);
-    else if (['types', 'secretRefs', 'phoneNumbers', 'appKeys'].includes(kind)) error('BAD_GRANT', `A grant names "${String(g.resource)}" (${kind}); share types, secrets, phone numbers and keys in Autessa, not through project grants.`);
+    else if (['types', 'secretRefs', 'phoneNumbers', 'appKeys', 'workQueues', 'content', 'upgradeSteps', 'liveCounts', 'changeLogs', 'bucketFeeds', 'checks', 'uploadTables', 'notifyTargets', 'metrics', 'alarms'].includes(kind)) error('BAD_GRANT', `A grant names "${String(g.resource)}" (${kind}); share types, secrets, phone numbers, keys and queues in Autessa, not through project grants.`);
     if (!LEVELS.includes(String(g.level).toUpperCase())) error('BAD_GRANT', `Unknown level "${String(g.level)}": use VIEW, USE, EDIT or ADMIN.`);
   }
   for (const k of p.apiKeyScopes ?? []) {

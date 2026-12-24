@@ -4,7 +4,7 @@
  * agent's settings, and its tools run in Autessa.
  */
 import { resolve } from 'node:path';
-import { AutessaClient, AutessaError, DEFAULT_BASE_URL } from '@autessa/core';
+import { AutessaClient, AutessaError, DEFAULT_BASE_URL, extraHeadersFromEnv, mergeHeaders } from '@autessa/core';
 import { Backend, type AgentStep, type AgentToolRun, type AppUser, type AsSpec, type ModelMode, type ModelTurnAnswer, type ModelTurnRequest } from './core';
 import { deployKeyFor, loadStages, resolveTargets, TENANT_HEADER } from '../config';
 import { applySeed } from './dev';
@@ -199,7 +199,7 @@ export async function openDeployedChat(opts: DeployedChatOptions): Promise<Deplo
     apiKey,
     baseUrl,
     feature: 'cdk-chat',
-    ...(target.tenant ? { headers: { [TENANT_HEADER]: target.tenant } } : {}),
+    headers: mergeHeaders(extraHeadersFromEnv(env), target.tenant ? { [TENANT_HEADER]: target.tenant } : {}),
     ...(opts.fetch ? { fetch: opts.fetch } : {}),
   });
   try {

@@ -5,9 +5,12 @@ import ts from 'typescript';
 import { describe, expect, it } from 'vitest';
 import {
   AppKey,
+  Content,
   Project,
   Table,
   Tool,
+  UpgradeStep,
+  WorkQueue,
   beforeDeploy,
   chargeSavedMethodTool,
   listMethodsTool,
@@ -18,6 +21,7 @@ import {
   saveMethodLinkTool,
   startDev,
 } from '../src/internal';
+import { BucketFeed, ChangeLog, Check, LiveCount, Role, UploadTable } from '../src/internal';
 import { checkManifest, devLibrary } from '../src/harness/core';
 
 const KIT = join(__dirname, '..', 'kit', 'app-kit.json');
@@ -49,6 +53,102 @@ describe('AppKey', () => {
     expect(() => new AppKey(p, 'B', { ...props, allowedHosts: [] })).toThrow(/allowedHosts/);
     expect(() => new AppKey(p, 'C', { ...props, boundTools: [] })).toThrow(/boundTools/);
     expect(() => new AppKey(p, 'D', { ...props, scopes: [] })).toThrow(/scopes/);
+  });
+});
+
+describe('WorkQueue and Content', () => {
+  const library = (): { p: Project; table: Table } => {
+    const p = new Project({ name: 'library' });
+    const table = new Table(p, 'Prompts', { columns: [{ name: 'prompt_key', type: 'SHORT_TEXT' }, { name: 'body', type: 'LONG_TEXT' }] });
+    return { p, table };
+  };
+  const codes = (m: unknown): string[] => checkManifest({ manifest: m, files: {}, localSecrets: null } as never).errors.map((x) => x.code);
+
+  it('writes a queue a tool can name', () => {
+    const { p } = library();
+    const q = new WorkQueue(p, 'Reads', { maxConcurrency: 5, stages: ['read', 'check'] });
+    new Tool(p, 'Send', { tool: { toolConfig: { toolType: 'API_CALL', config: { queueId: q.idRef } } } });
+    expect(buildOf(p).resources.workQueues).toEqual([{ logicalId: 'Reads', name: 'Reads', maxConcurrency: 5, stages: ['read', 'check'] }]);
+    expect(() => new WorkQueue(p, 'Zero', { maxConcurrency: 0 })).toThrow(/1 or more/);
+  });
+
+  it('ships rows from a file by hash, with placeholders in the text left alone', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'cdk-content-'));
+    writeFileSync(join(dir, 'prompts.json'), '[{"prompt_key":"a","body":"Read {{page}}"}]');
+    const { p, table } = library();
+    new Content(p, 'Library', { table, key: 'prompt_key', source: 'prompts.json', columns: { body: 'UPDATE_UNLESS_EDITED' } });
+    const { manifest, files } = projectToManifest(p, dir);
+    const m = manifest as any;
+    expect(m.resources.content).toEqual([{ logicalId: 'Library', table: 'Prompts', key: 'prompt_key', columns: { body: 'UPDATE_UNLESS_EDITED' }, source: { path: 'prompts.json', hash: files[0]!.hash } }]);
+    expect(m.resourceDependencies?.['Library']).toBeUndefined();
+    rmSync(dir, { recursive: true });
+  });
+
+  it('writes upgrade steps in the order they are declared, with the queue that waits for them', () => {
+    const { p } = library();
+    const tool = new Tool(p, 'Fill', { tool: { toolConfig: { toolType: 'API_CALL', config: {} } } });
+    new WorkQueue(p, 'Reads', { pauseForUpgrades: true });
+    new UpgradeStep(p, 'ZFillFirst', { tool });
+    new UpgradeStep(p, 'AIndexNext', { tool, background: true, newTenants: true });
+    const m = buildOf(p);
+    expect(m.resources.workQueues[0].pauseForUpgrades).toBe(true);
+    expect(m.resources.upgradeSteps).toEqual([
+      { logicalId: 'ZFillFirst', tool: 'Fill' },
+      { logicalId: 'AIndexNext', tool: 'Fill', background: true, newTenants: true },
+    ]);
+    expect(() => new UpgradeStep(library().p, 'None', {} as never)).toThrow(/needs a tool/);
+    new UpgradeStep(p, 'Wrong', { tool: 'Prompts' });
+    expect(codes(buildOf(p))).toContain('BAD_REFERENCE');
+  });
+
+  it('writes live counts, change logs, bucket feeds, checks, upload tables and queue workers', () => {
+    const { p, table } = library();
+    const tool = new Tool(p, 'Take', { tool: { toolConfig: { toolType: 'API_CALL', config: {} } } });
+    const queue = new WorkQueue(p, 'Intake', { workers: 'INTAKE' });
+    new LiveCount(p, 'Counts', { table, columns: ['prompt_key', { column: 'prompt_key', only: [] }] });
+    new ChangeLog(p, 'History', { table, columns: ['prompt_key'] });
+    new BucketFeed(p, 'Buckets', { queue, tool, connectionTools: [tool], checkEveryMinutes: 10 });
+    new Check(p, 'Stuck', { queue, tool, everySeconds: 20 });
+    new UploadTable(p, 'Files', { table, queue, tool, uploadKeysOnly: true });
+    const m = buildOf(p);
+    expect(m.resources.workQueues[0].workers).toBe('INTAKE');
+    expect(m.resources.liveCounts).toEqual([{ logicalId: 'Counts', table: 'Prompts', columns: ['prompt_key', { column: 'prompt_key', only: [] }] }]);
+    expect(m.resources.changeLogs).toEqual([{ logicalId: 'History', table: 'Prompts', columns: ['prompt_key'] }]);
+    expect(m.resources.bucketFeeds).toEqual([{ logicalId: 'Buckets', queue: 'Intake', tool: 'Take', connectionTools: ['Take'], checkEveryMinutes: 10 }]);
+    expect(m.resources.checks).toEqual([{ logicalId: 'Stuck', queue: 'Intake', tool: 'Take', everySeconds: 20 }]);
+    expect(m.resources.uploadTables).toEqual([{ logicalId: 'Files', table: 'Prompts', queue: 'Intake', tool: 'Take', uploadKeysOnly: true }]);
+    expect(Object.keys(m.resourceDependencies ?? {})).not.toContain('Stuck');
+    expect(codes(m)).toEqual([]);
+    new UploadTable(p, 'Again', { table, uploadKeysOnly: true });
+    new Check(p, 'Lost', { queue: 'Prompts', tool, everySeconds: 20 });
+    new ChangeLog(p, 'NoColumn', { table, columns: ['nope'] });
+    expect(codes(buildOf(p))).toEqual(expect.arrayContaining(['TWICE', 'BAD_REFERENCE', 'BAD_COLUMN']));
+    expect(() => new Check(p, 'Fast', { queue, tool, everySeconds: 5 })).toThrow(/15 to 86400/);
+    expect(() => new UploadTable(p, 'Half', { table, queue })).toThrow(/both queue and tool/);
+    expect(() => new UploadTable(p, 'Nothing', { table })).toThrow(/sets nothing/);
+  });
+
+  it('gives a role to the people in a table, which must be role-only', () => {
+    const p = new Project({ name: 'team' });
+    const columns = [{ name: 'email', type: 'SHORT_TEXT' as const }, { name: 'role', type: 'SHORT_TEXT' as const }];
+    const members = { emailColumn: 'email', where: [{ column: 'role', equals: 'reviewer' }] };
+    new Role(p, 'Reviewer', { name: 'Reviewer', members: { table: new Table(p, 'Team', { columns, roleOnly: true }), ...members } });
+    const m = buildOf(p);
+    expect(m.permissions.roleOnlyTables).toEqual(['Team']);
+    expect(m.permissions.roles[0].members).toEqual({ table: 'Team', ...members });
+    expect(codes(m)).toEqual([]);
+    new Role(p, 'Open', { name: 'Open', members: { table: new Table(p, 'OpenTeam', { columns }), ...members } });
+    expect(codes(buildOf(p))).toContain('BAD_ROLE');
+  });
+
+  it('refuses content a deploy would refuse', () => {
+    const { p, table } = library();
+    expect(() => new Content(p, 'A', { table, key: 'prompt_key' })).toThrow(/exactly one/);
+    expect(() => new Content(p, 'B', { table, key: 'prompt_key', rows: [], policy: 'FORCE' as never })).toThrow(/OFFER/);
+    expect(() => new Content(p, 'C', { table, key: 'prompt_key', rows: [], columns: { prompt_key: 'ADD' } })).toThrow(/never changes/);
+    const { p: p2, table: t2 } = library();
+    new Content(p2, 'D', { table: t2, key: 'prompt_key', rows: [{ prompt_key: 'a', nope: 1 }, { prompt_key: 'a' }] });
+    expect(codes(buildOf(p2))).toEqual(expect.arrayContaining(['BAD_COLUMN', 'BAD_CONTENT']));
   });
 });
 
@@ -313,7 +413,7 @@ describe('the app kit in autessa-cdk dev', () => {
   it('writes the kit, refreshes its own copy, and leaves a real library alone', async () => {
     const d = app();
     const library = join(d, 'web', 'src', 'autessa');
-    const serve = async (port: number) => (await startDev({ projectDir: d, port, skipBuild: true })).close();
+    const serve = async (port: number) => (await startDev({ projectDir: d, port, skipBuild: true, env: {} })).close();
     try {
       await serve(5481);
       expect(readFileSync(join(library, 'services', '_poweruserClient.ts'), 'utf8')).toContain('poweruserPost');
@@ -335,7 +435,7 @@ describe('the app kit in autessa-cdk dev', () => {
   it('answers the kit\'s own calls: tools with a query string, agents, and poweruser calls a seed can stub', async () => {
     const d = app();
     writeFileSync(join(d, 'autessa.dev.ts'), "export default (h: any) => { h.sdk('poweruser.tools.update', { updated: true }); };\n");
-    const server = await startDev({ projectDir: d, port: 5484, skipBuild: true });
+    const server = await startDev({ projectDir: d, port: 5484, skipBuild: true, env: {} });
     try {
       const base = server.apps[0]!.url;
       const post = async (path: string, body: unknown) => (await fetch(`${base}${path}`, { method: 'POST', body: JSON.stringify(body) }));

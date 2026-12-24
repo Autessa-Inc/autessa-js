@@ -348,12 +348,12 @@ export class Backend {
     }
     for (const a of res.agents ?? []) {
       const toolRefs = (a.toolRefs ?? (a.agent?.tools ?? []).map((t: Json) => t?.toolId).filter((x: Json) => typeof x === 'string')) as string[];
-      const agent: AgentDef = { logicalId: String(a.logicalId), id: fakeId('ag', String(a.logicalId)), name: String(a.name ?? a.logicalId), settings: a.agent ?? {}, toolRefs };
+      const agent: AgentDef = { logicalId: String(a.logicalId), id: fakeId('ag', String(a.logicalId)), name: String(a.agent?.name ?? a.name ?? a.logicalId), settings: a.agent ?? {}, toolRefs };
       this.agents.set(agent.logicalId, agent);
       this.agentsById.set(agent.id, agent);
       this.refIds.set(agent.logicalId, agent.id);
     }
-    for (const k of ['managers', 'scheduledEvents', 'webhooks', 'mcpServers', 'externalConnectors']) {
+    for (const k of ['managers', 'scheduledEvents', 'webhooks', 'mcpServers', 'externalConnectors', 'workQueues']) {
       for (const r of res[k] ?? []) this.refIds.set(String(r.logicalId), fakeId('rs', String(r.logicalId)));
     }
     this.apps = (input.manifest.apps ?? []) as Json[];
@@ -1087,6 +1087,7 @@ export class Backend {
     const path = `${name}.${method}`;
     if (path === 'db.upsertByExternalId') return this.upsert(f, args[0], args[1], args[2]);
     this.record(f, 'helper', { path, args: clone(args) });
+    if (name === 'metrics' && (method === 'count' || method === 'gauge')) return this.metric(f, method, args);
     if (name === 'metrics') return null;
     const s = this.findStub('helper', { path, args });
     if (s) return this.replyOf(s, { path, args });
@@ -1104,6 +1105,27 @@ export class Backend {
       return JSON.stringify({ error: true, errorCode: 'NOT_STUBBED', errorMessage: `No stub for ${path}. Add one with stubs.helpers.` });
     }
     throw new ScriptThrow(`${path} isn't available in local testing. Stub it with stubs.helpers, or test it in a tenant.`);
+  }
+
+  /**
+   * `metrics.count` and `metrics.gauge`, as on the platform: true for a metric the project declares, of the right kind;
+   * otherwise false, never thrown, with the reason noted once per name in the run's log.
+   */
+  private metric(f: Frame, method: 'count' | 'gauge', args: Json[]): boolean {
+    const name = String(args[0] ?? '');
+    const declared = ((this.input.manifest.resources?.metrics ?? []) as Json[]).find((m) => String(m.name ?? m.logicalId) === name);
+    const gauge = method === 'gauge';
+    const given = gauge ? args[args.length === 2 ? 1 : 2] : args[2];
+    const value = given === undefined || given === null ? (gauge ? NaN : 1) : Number(given);
+    const kind = String(declared?.kind ?? 'COUNT');
+    let why: string | null = null;
+    if (!Number.isFinite(value) || value < 0 || value > 1e12) why = 'the number must be from 0 to 1000000000000.';
+    else if (!declared) why = `"${name}" isn't one of this project's metrics. Declare it in the project's metrics and deploy.`;
+    else if ((kind === 'GAUGE') !== gauge) why = `"${name}" is a ${kind} metric: use metrics.${kind === 'GAUGE' ? 'gauge' : 'count'}.`;
+    if (why === null) return true;
+    const note = `metrics: "${name}" was not kept: ${why}`;
+    if (!f.logs.includes(note)) f.logs.push(note);
+    return false;
   }
 
   private tableById(id: Json): TableDef | null {

@@ -11,12 +11,15 @@ export {
   deployments,
   pull,
   publish,
+  remove,
+  removePreview,
   agentsToRepublish,
   WidensAccessError,
   PurchaseNotAllowedError,
   AdoptNotAllowedError,
   DestructiveNotAllowedError,
   ChecksFailedError,
+  RemoveNotConfirmedError,
   type EngineOptions,
   type PullOptions,
   type PullResult,
@@ -24,6 +27,9 @@ export {
   type PublishResponse,
   type TargetPreview,
   type TargetDeploy,
+  type RemoveOptions,
+  type TargetRemovalPreview,
+  type TargetRemoval,
 } from './engine';
 export {
   loadProject,
@@ -42,7 +48,7 @@ export {
   type ListingFile,
   type ListingRelease,
 } from './config';
-export { renderDiff, renderDiffMarkdown, summarize, hasChanges, changeWidens, changeAccess, changeCostBearing, changeAdopted, changeDestructive, type DiffSummary, type RenderOptions } from './diff';
+export { renderDiff, renderDiffMarkdown, summarize, hasChanges, changeWidens, changeAccess, changeCostBearing, changeAdopted, changeDestructive, renderRemoval, type DiffSummary, type RenderOptions, type RemovalPreview, type RemovalStep } from './diff';
 export type { BuildFile, BuildResult, BuildOptions } from './build';
 export { runCli, EXIT, type CliIo } from './cli';
 export { shakeScript, shake, type ShakePart, type ShakeInfo, type ShakeScriptOptions, type ShakeScriptResult } from './shake';

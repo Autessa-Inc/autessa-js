@@ -52,6 +52,15 @@ describe('AutessaScript editor types', { timeout: 60_000 }, () => {
     }
   });
 
+  it('type the notify, metrics, queues, files and buckets helpers', () => {
+    const errs = check(fixture('bad.js')).join('\n');
+    expect(errs).toMatch(/Property 'post' does not exist/);
+    expect(errs).toMatch(/Expected 1-3 arguments, but got 0/);
+    expect(errs).toMatch(/Expected 1-2 arguments, but got 0/);
+    const dts = readFileSync(fileURLToPath(new URL('../index.d.ts', import.meta.url)), 'utf8');
+    for (const helper of ['notify', 'metrics', 'queues', 'files', 'buckets']) expect(dts).toContain(`declare const ${helper}: {`);
+  });
+
   it('declare exactly the autessa.* methods scripts have at runtime (the CDK vendored list)', () => {
     const runtime = JSON.parse(readFileSync(fileURLToPath(new URL('../../cdk/src/harness/core/sdk-methods.json', import.meta.url)), 'utf8'));
     const dts = fileURLToPath(new URL('../index.d.ts', import.meta.url));

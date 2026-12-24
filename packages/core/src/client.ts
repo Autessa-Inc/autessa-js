@@ -5,6 +5,7 @@ import {
   TimeoutError,
   toAutessaError,
 } from './errors';
+import { mergeHeaders, resolveExtraHeaders } from './extraHeaders';
 import { keyHintFor } from './keys';
 import { env, randomUUID, sleep as defaultSleep } from './runtime';
 import { VERSION } from './version';
@@ -32,7 +33,11 @@ export interface AutessaClientOptions {
   retry?: { baseDelayMs?: number; maxDelayMs?: number };
   /** Name of the feature using the client, added to the User-Agent. */
   feature?: string;
-  /** Extra headers on every request. */
+  /**
+   * Extra headers on every request to Autessa, for example for a proxy in front of it. Added to the ones in env
+   * `AUTESSA_EXTRA_HEADERS` (a JSON object of names to values); for the same header, this option wins. They can't set
+   * `Authorization` or the headers the client sets for each request, such as `Content-Type`.
+   */
   headers?: Record<string, string>;
   /** A custom fetch (for tests, proxies, or runtimes without a global fetch). */
   fetch?: typeof fetch;
@@ -123,7 +128,7 @@ export class AutessaClient {
     this.baseDelayMs = options.retry?.baseDelayMs ?? 500;
     this.maxDelayMs = options.retry?.maxDelayMs ?? 8_000;
     this.feature = options.feature;
-    this.extraHeaders = { ...(options.headers ?? {}) };
+    this.extraHeaders = resolveExtraHeaders(options.headers);
     this.fetchImpl = options.fetch;
     this.sleepImpl = options.sleep ? (ms) => options.sleep!(ms) : defaultSleep;
   }
@@ -180,13 +185,12 @@ export class AutessaClient {
     if (resourceId !== undefined && query['resourceId'] === undefined) query['resourceId'] = resourceId;
     const url = this.buildUrl(opts.path, query);
 
-    const headers: Record<string, string> = {
-      Accept: 'application/json',
-      'User-Agent': this.userAgent,
-      ...this.extraHeaders,
-      ...(opts.headers ?? {}),
-      Authorization: this.apiKey,
-    };
+    const headers = mergeHeaders(
+      { Accept: 'application/json', 'User-Agent': this.userAgent },
+      this.extraHeaders,
+      opts.headers ?? {},
+      { Authorization: this.apiKey },
+    );
     let body: BodyInit | undefined;
     if (opts.rawBody !== undefined) {
       body = opts.rawBody;
