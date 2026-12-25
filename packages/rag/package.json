@@ -1,6 +1,6 @@
 {
   "name": "@autessa/rag",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "description": "Autessa retrieval: search AutessaDB tables and Drive, query rows, and read files.",
   "license": "Apache-2.0",
   "author": "Autessa, Inc.",
@@ -26,5 +26,5 @@
     "build": "tsup",
     "typecheck": "tsc -p tsconfig.json"
   },
-  "dependencies": { "@autessa/core": "^0.3.0" }
+  "dependencies": { "@autessa/core": "^0.4.0" }
 }

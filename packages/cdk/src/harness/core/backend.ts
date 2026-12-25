@@ -93,7 +93,16 @@ export interface Call {
 export interface AsSpec {
   role?: string;
   roles?: string[];
-  user?: { id?: string; email?: string };
+  /**
+   * The person. `department` and `title` are what their organization's directory reported at sign-in: a project
+   * team whose directory rule matches them puts them on it (`members` side) or makes them a lead of it (`leads` side,
+   * and a lead is on the team too), as on the platform.
+   */
+  user?: { id?: string; email?: string; department?: string; title?: string };
+  /**
+   * Teams the person is on: names, or a project team's logicalId. They hold every project role assigned to one of
+   * them (`{ team }` or `{ group }` assignments), as on the platform.
+   */
   teams?: string[];
   companyRoles?: string[];
   anonymous?: boolean;
@@ -293,6 +302,8 @@ export class Backend {
   readonly agentsById = new Map<string, AgentDef>();
   readonly tablesById = new Map<string, TableDef>();
   readonly roles = new Map<string, Json>();
+  /** The project's teams by logicalId (`permissions.teams`). */
+  readonly teams = new Map<string, Json>();
   readonly secretNames = new Set<string>();
   private readonly sealedByDeploy = new Set<string>();
   readonly apps: Json[];
@@ -433,6 +444,7 @@ export class Backend {
 
   private loadRoles(): void {
     const p: Json = this.input.manifest.permissions ?? {};
+    for (const t of p.teams ?? []) this.teams.set(String(t.logicalId), t);
     for (const r of p.roles ?? []) {
       this.roles.set(String(r.logicalId), r);
       this.policies.set(String(r.logicalId), new Map());
@@ -598,21 +610,60 @@ export class Backend {
     const spec: AsSpec = typeof given === 'string' ? { role: given } : given;
     if (spec.anonymous) return { ...none, kind: 'ANONYMOUS', id: null, email: null };
     if (spec.system) return { ...none, kind: 'SYSTEM', id: null, email: null };
-    const roles = spec.roles ?? (spec.role ? [spec.role] : []);
-    for (const r of roles) {
+    const named = spec.roles ?? (spec.role ? [spec.role] : []);
+    for (const r of named) {
       if (!this.roles.has(r)) throw new Error(`No role "${r}" in this project. Roles: ${[...this.roles.keys()].join(', ') || 'none'}.`);
     }
+    // A team is given by name, or a project team by its logicalId; the script sees names, as on the platform.
+    const byDirectory = this.directoryTeams(spec.user?.department, spec.user?.title);
+    const teams = [...new Set([...(spec.teams ?? []).map((t) => String(this.teams.get(t)?.name ?? t)), ...byDirectory.members, ...byDirectory.leads])];
+    // As on the server, everyone on a team holds the roles assigned to it.
+    const roles = [...named, ...this.rolesOfTeams(teams).filter((r) => !named.includes(r))];
     const label = (roles[0] ?? 'member').toLowerCase();
     return {
       kind: 'USER',
       roles,
       id: spec.user?.id ?? `user-${label}`,
       email: spec.user?.email ?? `${label}@example.test`,
-      teams: spec.teams ?? [],
+      teams,
+      ...(byDirectory.leads.length ? { leadOf: byDirectory.leads } : {}),
       companyRoles: spec.companyRoles ?? [],
       appUserId: spec.appUserId ?? null,
       isAppUser: spec.appUserEmail !== undefined,
     };
+  }
+
+  /**
+   * The project teams (by name) whose directory rule matches a person with this department and job title: a side
+   * matches when the department is in its departments OR the title is in its titles, exact, ignoring case and
+   * surrounding spaces.
+   */
+  directoryTeams(department: string | undefined, title: string | undefined): { members: string[]; leads: string[] } {
+    const fold = (v: unknown): string => (typeof v === 'string' ? v.trim().toLowerCase() : '');
+    const dept = fold(department);
+    const job = fold(title);
+    const has = (list: unknown, v: string): boolean => !!v && Array.isArray(list) && list.some((x) => fold(x) === v);
+    const matches = (side: Json | undefined): boolean => !!side && (has(side.departments, dept) || has(side.titles, job));
+    const out = { members: [] as string[], leads: [] as string[] };
+    if (!dept && !job) return out;
+    for (const t of this.teams.values()) {
+      const name = String(t.name ?? t.logicalId);
+      if (matches(t.directory?.members)) out.members.push(name);
+      if (matches(t.directory?.leads)) out.leads.push(name);
+    }
+    return out;
+  }
+
+  /** The project roles with a `TEAM` assignment naming one of these teams. */
+  rolesOfTeams(teams: string[]): string[] {
+    if (!teams.length) return [];
+    const names = new Set(teams.map((t) => t.trim().toLowerCase()));
+    const out: string[] = [];
+    for (const [id, r] of this.roles) {
+      const assigned = (r.assignments ?? []).some((a: Json) => String(a?.type ?? '').toUpperCase() === 'TEAM' && names.has(String(a.name ?? '').trim().toLowerCase()));
+      if (assigned) out.push(id);
+    }
+    return out;
   }
 
   accessFor(identity: Identity, table: TableDef): Access {

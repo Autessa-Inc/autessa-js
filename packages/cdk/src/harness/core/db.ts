@@ -57,6 +57,8 @@ export interface Identity {
   id: string | null;
   email: string | null;
   teams: string[];
+  /** Project teams the person runs, by name: those whose directory rule's `leads` side matches them. */
+  leadOf?: string[];
   companyRoles: string[];
   appUserId: number | string | null;
   isAppUser: boolean;

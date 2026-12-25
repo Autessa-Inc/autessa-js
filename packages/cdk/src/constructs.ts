@@ -19,6 +19,9 @@ import type {
   ManifestV2_principal,
   ManifestV2_role,
   ManifestV2_rowLevelSecurity,
+  ManifestV2_team,
+  ManifestV2_teamDirectory,
+  ManifestV2_appCapability,
   ManifestV2_variable,
 } from '@autessa/core';
 
@@ -68,6 +71,7 @@ export type ResourceKind =
   | 'FirewallPolicy'
   | 'SecretRef'
   | 'Role'
+  | 'Team'
   | 'Grant'
   | 'ApiKeyScope';
 
@@ -1059,7 +1063,24 @@ export interface AppProps {
    * grants as they are. Not for `COMPANY_MEMBERS` apps, which act as each viewer.
    */
   grants?: AppGrants;
+  /**
+   * What the app's code does for the people using it, declared on every deploy as the app's settings do. A company
+   * Admin still approves each one there; a deploy never does. Dropping one withdraws the declaration. Leave it out to
+   * keep the app's declarations as they are.
+   */
+  capabilities?: AppCapability[];
 }
+
+/** Something an app's code does for the people using it, declared for a company Admin to approve. */
+export type AppCapability = ManifestV2_appCapability;
+
+/**
+ * Every app capability. PERSONAL_CONNECTIONS: connect the person's own accounts (needs no approval). CONNECTORS:
+ * manage connectors. CONTENT: build and publish tools and agents. AUTOMATIONS: set up automations. SHARING: share or
+ * transfer ownership. MEMBERS: invite or remove company members. TEAM_MEMBERS: add or remove team members.
+ * CREDENTIALS: manage API keys and Secrets. APPS: build and publish apps. PHONE: manage phone numbers.
+ */
+export const APP_CAPABILITIES: readonly AppCapability[] = ['PERSONAL_CONNECTIONS', 'CONNECTORS', 'CONTENT', 'AUTOMATIONS', 'SHARING', 'MEMBERS', 'TEAM_MEMBERS', 'CREDENTIALS', 'APPS', 'PHONE'];
 
 export type AppTableOperation = 'READ' | 'WRITE' | 'DELETE';
 
@@ -1743,7 +1764,7 @@ export class Role extends Resource {
     readonly props: {
       name: string;
       description?: string;
-      /** Who holds the role. */
+      /** Who holds the role. `{ team }` gives it to everyone on a project team, whoever its managers add. */
       assignments?: GrantPrincipal[];
       /** Also who holds it: the people in a project table, such as a team list. Give that table `roleOnly: true`. */
       members?: RoleMembers;
@@ -1755,6 +1776,7 @@ export class Role extends Resource {
     },
   ) {
     super(project, logicalId);
+    for (const a of props.assignments ?? []) checkPrincipal(a);
   }
   /** @internal */
   toManifest(): ManifestV2_role {
@@ -1767,25 +1789,135 @@ export class Role extends Resource {
       ...(this.props.permissions?.length ? { permissions: this.props.permissions } : {}),
     };
   }
+  override dependencies(): string[] {
+    return (this.props.assignments ?? []).flatMap(principalDependencies);
+  }
+}
+
+/**
+ * One side of a team's directory rule: a person matches when their department is one of `departments` OR their job
+ * title is one of `titles` (exact, ignoring case and surrounding spaces), as their own organization's directory
+ * reported it at their latest sign-in. List at least one value.
+ */
+export interface TeamDirectoryMatch {
+  departments?: string[];
+  titles?: string[];
+}
+
+/**
+ * A team's directory rule. People who match `members` are on the team, and people who match `leads` run it, with
+ * source DIRECTORY; they leave when they stop matching, and nobody removes them by hand. Each side is optional, but
+ * the rule must name at least one value. Every deploy keeps the rule as written.
+ */
+export interface TeamDirectory {
+  members?: TeamDirectoryMatch;
+  leads?: TeamDirectoryMatch;
+}
+
+export interface TeamProps {
+  /** The team's name in the company. Roles and grants name the team by it, so it must be unique in the project. */
+  name: string;
+  /** What the team is for. Leave it out to keep the description as it is. */
+  description?: string;
+  /**
+   * The project team whose members also run this one: they add and remove its members and leads. It may be the team
+   * itself. A `Team` or its logicalId. Without it the team is run by its leads.
+   */
+  managedBy?: Ref<Team>;
+  /**
+   * Emails of company members who become the first leads when the deploy creates the team. Used only then: later
+   * deploys never change leads, which the team's leads run in the app. Use variables, so emails stay out of code.
+   */
+  leads?: string[];
+  /** Puts people on the team, or makes them its leads, by their directory department or job title. */
+  directory?: TeamDirectory;
+}
+
+/**
+ * An Autessa team the project owns. Use it as a principal: `assignments: [{ team }]` on a `Role` gives the role to
+ * everyone on the team, and `principal: { team }` on a `Grant` shares a resource with them.
+ *
+ *   const leads = new Team(project, 'tm_leads', { name: 'Support: Leads', managedBy: 'tm_leads' });
+ *   const agents = new Team(project, 'tm_agents', { name: 'Support: Agents', managedBy: leads });
+ *   new Role(project, 'r_agent', { name: 'Support agent', assignments: [{ team: agents }], permissions: ['Tickets_WRITE'] });
+ *
+ * A deploy creates the team, renames it, sets who manages it and keeps its directory rule; it never adds or removes
+ * members or leads by hand. `leads` seeds the first leads of a team the deploy creates. The build refuses a team with
+ * none of `leads`, `managedBy` or a directory rule with a `leads` side, since nobody would run it:
+ *
+ *   new Team(project, 'tm_ops', { name: 'Operations', leads: ['{{opsLeadEmail}}'], directory: { members: { departments: ['Operations'] } } });
+ */
+export class Team extends Resource {
+  readonly kind = 'Team' as const;
+  constructor(
+    project: Project,
+    logicalId: string,
+    readonly props: TeamProps,
+  ) {
+    super(project, logicalId);
+    if (!props?.name?.trim()) throw new Error(`Team ${logicalId} needs a name.`);
+  }
+  /** The team's name, as roles and grants name it. */
+  get name(): string {
+    return this.props.name;
+  }
+  override dependencies(): string[] {
+    const m = refId(this.props.managedBy);
+    return m && m !== this.logicalId ? [m] : [];
+  }
+  /** @internal */
+  toManifest(): ManifestV2_team {
+    return {
+      logicalId: this.logicalId,
+      name: this.props.name,
+      ...(this.props.description ? { description: this.props.description } : {}),
+      ...(this.props.managedBy !== undefined ? { managedBy: refId(this.props.managedBy)! } : {}),
+      ...(this.props.leads !== undefined ? { leads: [...this.props.leads] } : {}),
+      ...(this.props.directory !== undefined ? { directory: this.props.directory as ManifestV2_teamDirectory } : {}),
+    };
+  }
 }
 
 export type GrantLevel = ManifestV2_level;
 
 /**
- * An existing company role by name (for example `Developer`), a team name, a member email (use a variable), or the
- * whole company. A project `Role` controls which table rows people see, so it can't be a principal.
+ * An existing company role by name (for example `Developer`), a project `Team`, a company team by name, a member email
+ * (use a variable), or the whole company. A project `Role` controls which table rows people see, so it can't be a principal.
  */
-export type GrantPrincipal = { companyRole: string } | { group: string } | { member: string } | { company: true };
+export type GrantPrincipal = { companyRole: string } | { team: Ref<Team> } | { group: string } | { member: string } | { company: true };
 
-/** Maps a principal to the manifest's `{type, name, email}`. */
-export function principalOf(_project: Project, p: GrantPrincipal): ManifestV2_principal {
+const PRINCIPAL_HINT = "Use { companyRole: '<name>' } for a company role, { team: <Team> } for a project team, or { group: '<team name>' } for a company team.";
+
+/** Refuses a principal that isn't one of the shapes. A team given by logicalId is looked up at build. */
+function checkPrincipal(p: GrantPrincipal): void {
+  if (p && typeof p === 'object') {
+    if ('team' in p) {
+      if (p.team instanceof Team || (typeof p.team === 'string' && p.team)) return;
+      throw new Error(`A team principal needs a Team or its logicalId. ${PRINCIPAL_HINT}`);
+    }
+    if ('company' in p || 'group' in p || 'member' in p || 'companyRole' in p) return;
+  }
+  throw new Error(`A project Role controls which table rows people see, so it can't be a principal. ${PRINCIPAL_HINT}`);
+}
+
+/** The project teams a principal names, for deploy order. */
+function principalDependencies(p: GrantPrincipal): string[] {
+  return p && typeof p === 'object' && 'team' in p ? [refId(p.team)!] : [];
+}
+
+/** Maps a principal to the manifest's `{type, name, email}`. A project team is named by its name. */
+export function principalOf(project: Project, p: GrantPrincipal): ManifestV2_principal {
+  checkPrincipal(p);
   if ('company' in p) return { type: 'COMPANY' };
+  if ('team' in p) {
+    const id = refId(p.team)!;
+    const team = p.team instanceof Team ? p.team : project.find(id);
+    if (!(team instanceof Team)) throw new Error(`A team principal names "${id}", which is not a project Team.`);
+    return { type: 'TEAM', name: team.name };
+  }
   if ('group' in p) return { type: 'TEAM', name: p.group };
   if ('member' in p) return { type: 'USER', email: p.member };
-  if ('companyRole' in p) return { type: 'ROLE', name: p.companyRole };
-  throw new Error(
-    "A project Role controls which table rows people see, so it can't be a principal. Use { companyRole: '<name>' } for a company role, or { group: '<team>' }.",
-  );
+  return { type: 'ROLE', name: p.companyRole };
 }
 
 export interface GrantProps {
@@ -1802,10 +1934,10 @@ export class Grant extends Resource {
     readonly props: GrantProps,
   ) {
     super(project, logicalId);
-    principalOf(project, props.principal);
+    checkPrincipal(props.principal);
   }
   override dependencies(): string[] {
-    return [refId(this.props.resource)!];
+    return [refId(this.props.resource)!, ...principalDependencies(this.props.principal)];
   }
   /** @internal */
   toManifest(): ManifestV2_grant {

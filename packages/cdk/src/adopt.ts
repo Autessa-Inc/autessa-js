@@ -404,7 +404,7 @@ export async function adoptApp(appQuery: string, opts: AdoptAppOptions): Promise
           diff: `autessa-cdk diff --stage ${def.name}`,
           deploy: `autessa-cdk deploy --stage ${def.name}`,
         },
-        devDependencies: { '@autessa/cdk': '^0.3.0' },
+        devDependencies: { '@autessa/cdk': '^0.4.0' },
       },
       null,
       2,

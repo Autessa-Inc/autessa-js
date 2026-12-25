@@ -119,6 +119,7 @@ export function checkManifest(input: CheckInput): CheckResult {
   for (const a of m.apps ?? []) register(a.logicalId, 'apps');
   if ((m.apps ?? []).length) counts['apps'] = m.apps.length;
   for (const r of m.permissions?.roles ?? []) register(r.logicalId, 'roles');
+  for (const t of m.permissions?.teams ?? []) register(t.logicalId, 'teams');
   if (total > MAX_RESOURCES) error('TOO_MANY_RESOURCES', `A project can have at most ${MAX_RESOURCES} resources; this one has ${total}. Combine some, or split the project into two.`);
 
   const maxTools = input.maxTools ?? DEFAULT_MAX_TOOLS;
@@ -397,6 +398,27 @@ export function checkManifest(input: CheckInput): CheckResult {
       predicateOk(`Role "${String(r.logicalId)}"`, tp.rowPredicate);
     }
   }
+  const teamNames = new Map<string, string>();
+  for (const t of p.teams ?? []) {
+    const id = String(t.logicalId);
+    const name = typeof t.name === 'string' ? t.name.trim() : '';
+    if (!name) error('BAD_TEAM', `Team "${id}" needs a name.`);
+    else if (teamNames.has(name.toLowerCase())) error('BAD_TEAM', `Teams "${teamNames.get(name.toLowerCase())}" and "${id}" are both named "${name}". Roles and grants name a team by its name, so each needs its own.`);
+    else teamNames.set(name.toLowerCase(), id);
+    if (t.managedBy !== undefined && kindOf.get(String(t.managedBy)) !== 'teams') error('BAD_REFERENCE', `Team "${id}": managedBy names "${String(t.managedBy)}", which isn't a project team.`);
+    for (const e of Array.isArray(t.leads) ? t.leads : []) {
+      if (typeof e !== 'string' || !/^[^@\s]+@[^@\s]+$/.test(e.trim())) error('BAD_TEAM', `Team "${id}": leads lists "${String(e)}", which isn't an email address.`);
+    }
+    if (t.directory !== undefined) {
+      const sides = ['members', 'leads'].filter((side) => t.directory?.[side] !== undefined);
+      const values = (side: string): unknown[] => ['departments', 'titles'].flatMap((f) => (Array.isArray(t.directory?.[side]?.[f]) ? t.directory[side][f] : []));
+      if (!sides.length) error('BAD_TEAM', `Team "${id}": a directory rule needs at least one department or title, for members or for leads.`);
+      for (const side of sides) if (!values(side).some((v) => typeof v === 'string' && v.trim())) error('BAD_TEAM', `Team "${id}": directory ${side} names no department or title.`);
+    }
+    if (!(Array.isArray(t.leads) && t.leads.length) && t.managedBy === undefined && t.directory?.leads === undefined) {
+      error('BAD_TEAM', `Team "${id}" would have nobody to run it: give it leads (company members' emails), a managedBy team, or a directory rule with a leads side.`);
+    }
+  }
   for (const rls of p.rowLevelSecurity ?? []) {
     if (!roles.has(String(rls.role))) error('BAD_REFERENCE', `rowLevelSecurity names role "${String(rls.role)}", which is not in permissions.roles.`);
     tableOk(`Row security on "${String(rls.table)}"`, String(rls.table), rls.columnRules);
@@ -404,8 +426,9 @@ export function checkManifest(input: CheckInput): CheckResult {
   }
   for (const g of p.grants ?? []) {
     const kind = kindOf.get(String(g.resource));
-    if (!kind || kind === 'roles') error('BAD_REFERENCE', `A grant names "${String(g.resource)}", which is not a project resource.`);
-    else if (['types', 'secretRefs', 'phoneNumbers', 'appKeys', 'workQueues', 'content', 'upgradeSteps', 'liveCounts', 'changeLogs', 'bucketFeeds', 'checks', 'uploadTables', 'notifyTargets', 'metrics', 'alarms'].includes(kind)) error('BAD_GRANT', `A grant names "${String(g.resource)}" (${kind}); share types, secrets, phone numbers, keys and queues in Autessa, not through project grants.`);
+    if (!kind || kind === 'roles' || kind === 'teams') error('BAD_REFERENCE', `A grant names "${String(g.resource)}", which is not a project resource.`);
+    else if (kind === 'workQueues') error('BAD_GRANT', `A grant names work queue "${String(g.resource)}". Work queues have no sharing: anyone in the company may add work to one, and each item runs as the person who added it, so grant USE on the tools its items run instead.`);
+    else if (['types', 'secretRefs', 'phoneNumbers', 'appKeys', 'content', 'upgradeSteps', 'liveCounts', 'changeLogs', 'bucketFeeds', 'checks', 'uploadTables', 'notifyTargets', 'metrics', 'alarms'].includes(kind)) error('BAD_GRANT', `A grant names "${String(g.resource)}" (${kind}); share types, secrets, phone numbers and keys in Autessa, not through project grants.`);
     if (!LEVELS.includes(String(g.level).toUpperCase())) error('BAD_GRANT', `Unknown level "${String(g.level)}": use VIEW, USE, EDIT or ADMIN.`);
   }
   for (const k of p.apiKeyScopes ?? []) {

@@ -164,7 +164,7 @@ cases:
       logs: looked up B2
 ```
 
-- `as`: a project role, `{role, user}`, `{anonymous: true}` or `{system: true}`. With no `as`, the tool runs as the table owner, who sees everything.
+- `as`: a project role, `{role, user}`, `{teams}`, `{anonymous: true}` or `{system: true}`. `teams` lists team names (or a project team's logicalId); the person holds every project role assigned to one of them, as on the platform. `user: { department, title }` puts the person on every project team whose directory rule matches them. With no `as`, the tool runs as the table owner, who sees everything.
 - `steps:` runs several tools in turn on the same data; each step takes `run`, `inputs`, `as`, `advance` (`1d`), `seed` and `expect`.
 - `expect.error`: text, or `{category, contains}`. Without it, a failed run fails the case.
 - Matchers: `{ $contains: text }`, `{ $matches: regex }`, `{ $any: true }`, `{ $absent: true }`, `{ $gte: 1 }`, `{ $lte: 1 }`.
@@ -240,7 +240,7 @@ seed:
     - { orderId: A1, customerEmail: ana@example.test }
 run:                    # tools to run after seeding
   - { tool: LoadStarterData }
-actors:                 # who the picker offers. Default: the owner and each role
+actors:                 # who the picker offers. Default: the owner, each role and a member of each project team
   - { id: ana, label: Ana, group: Customers, as: { role: Customer, user: { email: ana@example.test } } }
 ```
 
@@ -255,7 +255,7 @@ Passing locally doesn't prove a tool works in a tenant. Run it there before you 
 - **Models and agents.** Stubs return what you wrote. No model runs, so prompts, tool choice, firewall policies and voice are untested.
 - **Outside services.** HTTP, SMS, email, connectors and payments are stubbed, so a stub proves your code handles that reply, not that the service sends it. Secret allowed-hosts aren't modeled: locally a secret goes to any https host.
 - **Database.** Filters, sorting and paging follow AutessaDB's rules on an in-memory list. There's no real SQL, so joins, aggregates, vector and semantic search, computed columns and file storage aren't run (stub those tools). Tables and writes aren't concurrent, and paging cursors are simple offsets.
-- **Permissions.** Row security and column rules are checked from your project's roles. Grants, API key scopes, app sign-in, and anything set in the tenant outside the project aren't enforced, and a tenant's existing data and limits aren't known.
+- **Permissions.** Row security and column rules are checked from your project's roles, including the roles a run's `teams` (or a `user` department or title that matches a team's directory rule) hold through team assignments. Grants, API key scopes, app sign-in, and anything set in the tenant outside the project aren't enforced, and a tenant's existing data and limits aren't known.
 - **Schedules and webhooks.** Scheduled events don't fire on their own; run their tools from a test. Agent and manager triggers don't run. Tool triggers run right after the tool that wrote the row, not on a queue.
 - **`autessa.*` methods.** Apart from table calls and `user.role`, these need a stub, and a misspelled method isn't caught.
 - **Helpers.** `queues`, `vault`, `computePlan` and `telehealth` throw unless stubbed.
@@ -328,10 +328,11 @@ Every construct takes `(project, logicalId, props)`. The `logicalId` must be uni
 | `Trigger` | `table`, `type` (`ROW_INSERTED`, `ROW_UPDATED`, `ROW_DELETED`) or a full `condition`, `action: { tool } or { agent } or { manager } or { updateDb }`. `action.config` is the rest of the action, for example `{ toolExecutionRequest: { variables } }`. Deployed with its table, under an id derived from its logicalId |
 | `ScheduledEvent`, `Webhook` | `target`, `config` |
 | `McpServer` | `url`, `authType`, `authSecret` |
-| `App` | `dir`, `description`, `entry`, `outDir`, `publish` (`false` only pushes the files), `deleteMissingFiles` (`false` keeps files no longer in the folder), `customDomain`, `auth` (see [App settings](#app-settings-and-role-permissions)). The folder's source is pushed and published like `autessa app push`, and Autessa builds it on publish (`node_modules`, `dist` and `src/autessa` stay out). For a plain static site, set `outDir`: the app is built here with `npm run build` and that folder is uploaded as it is. Leave `customDomain` or `auth` out to keep the app's settings in Autessa as they are. `grants` sets what its visitors may reach (see [App grants](#app-grants)); `tools`, `agents` and `tables` only order the deploy |
+| `App` | `dir`, `description`, `entry`, `outDir`, `publish` (`false` only pushes the files), `deleteMissingFiles` (`false` keeps files no longer in the folder), `customDomain`, `auth` (see [App settings](#app-settings-and-role-permissions)). The folder's source is pushed and published like `autessa app push`, and Autessa builds it on publish (`node_modules`, `dist` and `src/autessa` stay out). For a plain static site, set `outDir`: the app is built here with `npm run build` and that folder is uploaded as it is. Leave `customDomain` or `auth` out to keep the app's settings in Autessa as they are. `grants` sets what its visitors may reach (see [App grants](#app-grants)); `capabilities` declares what its code does for its users (see [App capabilities](#app-capabilities)); `tools`, `agents` and `tables` only order the deploy |
 | `PhoneNumber` | An existing `number` (E.164, `+12065550100`) or a `requirement { country, areaCode, capabilities }`; `routing: { agent } or { externalAgent: { url, mode, authSecret or authSecretName, voice, greeting, firewall, redactAfterCall } }`; `voice`, `greeting`. Deploy binds a matching company number. It buys one only when the stage sets `allowPhonePurchase: true` and deploy runs with `--allow-purchase`, and it never releases a number |
 | `FirewallPolicy` | `policy` (the agent firewall setting: mode, failMode, sections, rules). Applied to each agent that names it as `firewallPolicy` |
-| `Role`, `Grant`, `ApiKeyScope` | Permissions. A role's `permissions` are `<table>_READ` or `<table>_WRITE` strings (see [below](#app-settings-and-role-permissions)). A grant's level is `VIEW`, `USE`, `EDIT` or `ADMIN` (`READ`, `WRITE`, `PUBLISH` for tables and apps); its principal is a role, a group (team), a member email, or `{ company: true }`. A table's `rowLevelSecurity` names the roles it applies to; a policy's `columnRules` hide, mask or make read-only columns of the table, and its `writePredicate` holds writes to a filter of their own (`writeCheck: CUSTOM`, with `WRITE` or `DELETE`). An `ApiKeyScope` names an existing client key by `name` |
+| `Role`, `Grant`, `ApiKeyScope` | Permissions. A role's `permissions` are `<table>_READ` or `<table>_WRITE` strings (see [below](#app-settings-and-role-permissions)). A grant's level is `VIEW`, `USE`, `EDIT` or `ADMIN` (`READ`, `WRITE`, `PUBLISH` for tables and apps); its principal is a company role, a project `Team` (`{ team }`), a company team by name (`{ group }`), a member email, or `{ company: true }`. A table's `rowLevelSecurity` names the roles it applies to; a policy's `columnRules` hide, mask or make read-only columns of the table, and its `writePredicate` holds writes to a filter of their own (`writeCheck: CUSTOM`, with `WRITE` or `DELETE`). An `ApiKeyScope` names an existing client key by `name` |
+| `Team` | `name` (unique in the project: roles and grants name the team by it), `description`, `managedBy` (a project `Team` or its logicalId, whose members also run this team; it may be the team itself), `leads` (emails of the first leads, used only when the deploy creates the team), `directory` (`{ members, leads }`, each `{ departments, titles }`: people whose directory department or job title matches are on the team or run it). Use it in a role's `assignments` (`{ team }`: everyone on the team holds the role) or as a grant's `principal`. A deploy creates it, renames it, sets who manages it and keeps its directory rule; it never adds or removes members or leads by hand. See [Teams](#teams) |
 | `AppKey` | `secretName`, `allowedHosts`, `boundTools`, `scopes`, `rateLimitPerMinute`, `rateLimitPerDay`, `rotation`. See [below](#saved-payments-caller-checks-and-app-keys) |
 | `SecretRef` | `name` (and `description`) only. Deploy checks the secret exists in the tenant; it never creates one or reads a value. Secret values never go in code |
 | `project.variable(name)` | A value that differs per stage. Use it inside any string, for example `` `Hi ${greeting}` `` |
@@ -441,6 +442,49 @@ new App(project, 'Portal', {
 - `entry` is one of the app's files. It ships as `index.html`, because apps are served from there.
 - Leave `auth` or `customDomain` out and the app's settings stay as they are. If an earlier deploy set them, Autessa undoes only what the project set; a domain added by hand is never removed.
 - `AUTH_CODE` is refused: the access code would be in the project. Turn it on in the app's settings and leave `auth` out of the app.
+
+### Teams
+
+A `Team` is an Autessa team the project owns. Give it roles and grants, and let its managers decide who is on it:
+
+```ts
+const leads = new Team(project, 'tm_leads', { name: 'Support: Leads', managedBy: 'tm_leads' });
+const agents = new Team(project, 'tm_agents', { name: 'Support: Agents', managedBy: leads });
+new Role(project, 'r_agent', { name: 'Support agent', assignments: [{ team: agents }], permissions: ['Tickets_WRITE'] });
+new Grant(project, 'g_desk', { principal: { team: agents }, resource: desk, level: 'VIEW' });
+```
+
+- Everyone on `Support: Agents` holds `r_agent` and can view the `desk` app. The leads add and remove agents, and each other (the team manages itself).
+- A deploy creates a team, renames it, sets who manages it and keeps its directory rule; it never adds or removes members or leads by hand. Members and leads changed in the app or on the Teams page survive every deploy.
+- `leads` lists company members' emails (use variables, so emails stay out of code) who become the first leads when the deploy creates the team. Later deploys never change leads: the team's leads run that in the app. `managedBy` names a project team whose members also run this one.
+- `directory` puts people on the team (`members`) or makes them its leads (`leads`) by the department or job title their own organization's directory reported at their latest sign-in. A side matches when the department is in its `departments` OR the title is in its `titles` (exact, ignoring case and surrounding spaces). People leave when they stop matching; nobody removes them by hand. Each side is optional, but the rule must name at least one value.
+
+```ts
+new Team(project, 'tm_ops', {
+  name: 'Operations',
+  leads: ['{{opsLeadEmail}}'],
+  directory: { members: { departments: ['Operations'], titles: ['Dispatcher'] }, leads: { titles: ['Operations Manager'] } },
+});
+```
+
+- The build refuses two teams with the same name, a `managedBy` that isn't a team in the project, a lead that isn't an email address, a directory rule or side that names no department or title, and a team nobody would run: give it `leads`, `managedBy`, or a directory rule with a `leads` side.
+- In local tests, `as: { teams: ['Support: Agents'] }` runs as someone on that team, holding the roles assigned to it. `as: { user: { department: 'Operations' } }` (or `title`) runs as someone whose directory profile says so: they are on every project team whose rule matches them, holding its roles, and a team whose `leads` side matches lists them in the identity's `leadOf`.
+
+### App capabilities
+
+An app's `capabilities` declare what its code does for the people using it:
+
+```ts
+new App(project, 'Desk', { dir: 'apps/desk', capabilities: ['TEAM_MEMBERS', 'SHARING'] });
+```
+
+- The capabilities are `PERSONAL_CONNECTIONS` (connect the person's own accounts; needs no approval), `CONNECTORS` (manage connectors), `CONTENT` (build and publish tools and agents), `AUTOMATIONS` (set up automations), `SHARING` (share or transfer ownership), `MEMBERS` (invite or remove company members), `TEAM_MEMBERS` (add or remove team members), `CREDENTIALS` (manage API keys and Secrets), `APPS` (build and publish apps) and `PHONE` (manage phone numbers).
+- A deploy declares them, as the app's settings do. A company Admin still approves each one there; a deploy never does. Dropping one withdraws the declaration the project made. Leave `capabilities` out to keep the app's declarations as they are.
+- The build refuses an unknown capability and one listed twice.
+
+### Work queues and grants
+
+Work queues have no sharing: anyone in the company may add work to one, and each item runs as the person who added it. So a grant can't name a work queue (the build refuses it, as the deploy does); grant `USE` on the tools its items run instead.
 
 ### App grants
 

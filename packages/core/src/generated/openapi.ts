@@ -7317,7 +7317,14 @@ export interface components {
             customDomain?: string;
             auth?: components["schemas"]["ManifestV2_appAuth"];
             grants?: components["schemas"]["ManifestV2_appGrants"];
+            /** @description What the app's code does for the people using it. A deploy declares these, as the app's settings do; a company Admin still approves them there, and a deploy never does. Dropping one withdraws the declaration the project made. Absent leaves the app's declarations as they are. */
+            capabilities?: components["schemas"]["ManifestV2_appCapability"][];
         };
+        /**
+         * @description PERSONAL_CONNECTIONS: connect the person's own accounts (needs no approval). CONNECTORS: manage connectors. CONTENT: build and publish tools and agents. AUTOMATIONS: set up automations. SHARING: share or transfer ownership. MEMBERS: invite or remove company members. TEAM_MEMBERS: add or remove team members. CREDENTIALS: manage API keys and Secrets. APPS: build and publish apps. PHONE: manage phone numbers.
+         * @enum {string}
+         */
+        ManifestV2_appCapability: "PERSONAL_CONNECTIONS" | "CONNECTORS" | "CONTENT" | "AUTOMATIONS" | "SHARING" | "MEMBERS" | "TEAM_MEMBERS" | "CREDENTIALS" | "APPS" | "PHONE";
         /** @description Who may open the app. Absent leaves the app's settings alone. An access code is never in the project: turn AUTH_CODE on in the app's settings. */
         ManifestV2_appAuth: {
             /** @enum {unknown} */
@@ -7438,6 +7445,8 @@ export interface components {
         ManifestV2_permissions: {
             grants?: components["schemas"]["ManifestV2_grant"][];
             roles?: components["schemas"]["ManifestV2_role"][];
+            /** @description Company teams the project owns. Grants and roles name one as {type: TEAM, name}. An existing team with the same name the project doesn't own needs adopt. Removed from the project, a team the project made is deleted with prune; an adopted one is let go and stays. */
+            teams?: components["schemas"]["ManifestV2_team"][];
             rowLevelSecurity?: components["schemas"]["ManifestV2_rowLevelSecurity"][];
             apiKeyScopes?: components["schemas"]["ManifestV2_apiKeyScope"][];
             /** @description Tables only someone with a role on them, or the table's admins, may use. Without it, anyone the table is shared with who has no role sees every row. A deploy turns this on, never off. */
@@ -7467,7 +7476,7 @@ export interface components {
         ManifestV2_principal: {
             /** @enum {unknown} */
             type: "COMPANY" | "ROLE" | "TEAM" | "USER";
-            /** @description Role or team name. */
+            /** @description Role or team name. A TEAM principal may name a project team (permissions.teams) or a company team. */
             name?: string;
             /** @description Member email (USER). */
             email?: string;
@@ -7499,6 +7508,28 @@ export interface components {
                     contains?: string;
                 }[];
             };
+        };
+        /** @description A company team the project owns: a deploy creates it, renames it, sets who manages it and keeps its directory rule; it never adds or removes members or leads by hand (leads seeds the first leads of a team it creates). */
+        ManifestV2_team: {
+            logicalId: components["schemas"]["ManifestV2_logicalId"];
+            /** @description The team's name in the company, unique there without regard to case (after trimming). TEAM principals ({type: TEAM, name}) name it, also from before it is declared. */
+            name: string;
+            /** @description What the team is for. Absent leaves the description as it is. */
+            description?: string;
+            /** @description logicalId of a project team (it may be this one, or one declared later) whose members also run this team: they add and remove its members and leads. Absent: the team is run by its leads (and by people with the company's Manage team permission, MANAGE_TEAM_MEMBERS). */
+            managedBy?: components["schemas"]["ManifestV2_logicalId"];
+            /** @description Emails of company members who become the first leads of a team this deploy creates. Used only when the deploy creates the team; later deploys never change leads (the team's leads run that in the app). Each must already be a company member. A team the deploy creates needs leads, managedBy, or a directory rule with a leads side. */
+            leads?: string[];
+            directory?: components["schemas"]["ManifestV2_teamDirectory"];
+        };
+        /** @description A directory rule: people whose department or job title, as their own organization's directory reported it at their latest sign-in, matches are on the team (members) or run it (leads), with source DIRECTORY. They leave when they stop matching; nobody removes them by hand. A person matches a side when their department is in its departments OR their job title is in its titles (exact, ignoring case and surrounding spaces). Each side is optional, but the rule must name at least one value. Every deploy of a team the project owns keeps the rule as written. */
+        ManifestV2_teamDirectory: {
+            members?: components["schemas"]["ManifestV2_teamDirectoryMatch"];
+            leads?: components["schemas"]["ManifestV2_teamDirectoryMatch"];
+        };
+        ManifestV2_teamDirectoryMatch: {
+            departments?: string[];
+            titles?: string[];
         };
         /** @description A table policy written per table; added to the named project role. */
         ManifestV2_rowLevelSecurity: {

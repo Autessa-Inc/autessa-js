@@ -45,3 +45,10 @@ permissions:
     - logicalId: Viewer
       name: viewer
       permissions: [ORDERS_READ]
+    - logicalId: AgentReader
+      name: agent reader
+      assignments: [{ type: TEAM, name: "Support: Agents" }]
+      permissions: [ORDERS_READ]
+  teams:
+    - { logicalId: Leads, name: "Support: Leads", managedBy: Leads }
+    - { logicalId: Agents, name: "Support: Agents", managedBy: Leads, directory: { members: { departments: [Support] } } }

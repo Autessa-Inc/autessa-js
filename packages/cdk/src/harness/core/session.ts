@@ -10,7 +10,9 @@ import { DEV_LIBRARY_MARKER, devLibrary, handleHttp, withDevBar, type Actor, typ
 
 export function defaultActors(b: Backend): Actor[] {
   const roles = [...b.roles.keys()].map((r): Actor => ({ id: `role:${r}`, label: String(b.roles.get(r).name ?? r), group: 'Roles', as: r }));
-  return [{ id: 'owner', label: 'Table owner (sees everything)', as: null }, ...roles];
+  // A member of each project team: they hold the roles assigned to the team.
+  const teams = [...b.teams.keys()].map((t): Actor => ({ id: `team:${t}`, label: String(b.teams.get(t).name ?? t), group: 'Teams', as: { teams: [String(b.teams.get(t).name ?? t)] } }));
+  return [{ id: 'owner', label: 'Table owner (sees everything)', as: null }, ...roles, ...teams];
 }
 
 /** Applies an `autessa.dev.yaml` document: `seed`, `clock`, `bank`, `stubs`, `run` steps and `actors`. */

@@ -1,6 +1,6 @@
 {
   "name": "@autessa/approvals",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "description": "Autessa approvals: ask a person to approve an action and wait for the decision.",
   "license": "Apache-2.0",
   "author": "Autessa, Inc.",
@@ -26,5 +26,5 @@
     "build": "tsup",
     "typecheck": "tsc -p tsconfig.json"
   },
-  "dependencies": { "@autessa/core": "^0.3.0" }
+  "dependencies": { "@autessa/core": "^0.4.0" }
 }

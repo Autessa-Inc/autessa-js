@@ -35,6 +35,31 @@ cases:
     expect:
       response: { error: true, errorCode: UPDATE_FAILED, errorMessage: { $contains: read-only } }
       rows: { Orders: { none: [{ note: hi }] } }
+  - name: a team member holds the roles assigned to the team
+    run: SaveNote
+    as: { teams: ["Support: Agents"] }
+    inputs: { rowId: 1, note: hi }
+    expect:
+      response: { error: true, errorCode: UPDATE_FAILED, errorMessage: { $contains: read-only } }
+      rows: { Orders: { none: [{ note: hi }] } }
+  - name: a project team can be given by its logicalId
+    run: SaveNote
+    as: { teams: [Agents] }
+    inputs: { rowId: 1, note: hi }
+    expect:
+      response: { error: true, errorCode: UPDATE_FAILED, errorMessage: { $contains: read-only } }
+  - name: a person whose directory department matches a team's rule is on the team
+    run: SaveNote
+    as: { user: { department: " support " } }
+    inputs: { rowId: 1, note: hi }
+    expect:
+      response: { error: true, errorCode: UPDATE_FAILED, errorMessage: { $contains: read-only } }
+  - name: a team with no role assigned gives no role
+    run: SaveNote
+    as: { teams: ["Support: Leads"] }
+    inputs: { rowId: 1, note: hi }
+    expect:
+      response: { updatedId: 1, newRow: { note: hi } }
   - name: a write shows up in the change snapshot
     run: SaveNote
     inputs: { rowId: 1, note: hi }

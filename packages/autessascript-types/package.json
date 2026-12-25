@@ -1,6 +1,6 @@
 {
   "name": "@autessa/autessascript-types",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "description": "Editor types for AutessaScript: autocomplete and type checks for the autessa.* SDK and helpers in .as files.",
   "license": "Apache-2.0",
   "author": "Autessa, Inc.",

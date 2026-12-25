@@ -21549,9 +21549,33 @@
           },
           "grants": {
             "$ref": "#/components/schemas/ManifestV2_appGrants"
+          },
+          "capabilities": {
+            "type": "array",
+            "uniqueItems": true,
+            "items": {
+              "$ref": "#/components/schemas/ManifestV2_appCapability"
+            },
+            "description": "What the app's code does for the people using it. A deploy declares these, as the app's settings do; a company Admin still approves them there, and a deploy never does. Dropping one withdraws the declaration the project made. Absent leaves the app's declarations as they are."
           }
         },
         "additionalProperties": false
+      },
+      "ManifestV2_appCapability": {
+        "type": "string",
+        "enum": [
+          "PERSONAL_CONNECTIONS",
+          "CONNECTORS",
+          "CONTENT",
+          "AUTOMATIONS",
+          "SHARING",
+          "MEMBERS",
+          "TEAM_MEMBERS",
+          "CREDENTIALS",
+          "APPS",
+          "PHONE"
+        ],
+        "description": "PERSONAL_CONNECTIONS: connect the person's own accounts (needs no approval). CONNECTORS: manage connectors. CONTENT: build and publish tools and agents. AUTOMATIONS: set up automations. SHARING: share or transfer ownership. MEMBERS: invite or remove company members. TEAM_MEMBERS: add or remove team members. CREDENTIALS: manage API keys and Secrets. APPS: build and publish apps. PHONE: manage phone numbers."
       },
       "ManifestV2_appAuth": {
         "type": "object",
@@ -21936,6 +21960,13 @@
               "$ref": "#/components/schemas/ManifestV2_role"
             }
           },
+          "teams": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ManifestV2_team"
+            },
+            "description": "Company teams the project owns. Grants and roles name one as {type: TEAM, name}. An existing team with the same name the project doesn't own needs adopt. Removed from the project, a team the project made is deleted with prune; an adopted one is let go and stays."
+          },
           "rowLevelSecurity": {
             "type": "array",
             "items": {
@@ -22035,7 +22066,7 @@
           },
           "name": {
             "type": "string",
-            "description": "Role or team name."
+            "description": "Role or team name. A TEAM principal may name a project team (permissions.teams) or a company team."
           },
           "email": {
             "type": "string",
@@ -22134,6 +22165,81 @@
               }
             },
             "additionalProperties": false
+          }
+        },
+        "additionalProperties": false
+      },
+      "ManifestV2_team": {
+        "type": "object",
+        "required": [
+          "logicalId",
+          "name"
+        ],
+        "description": "A company team the project owns: a deploy creates it, renames it, sets who manages it and keeps its directory rule; it never adds or removes members or leads by hand (leads seeds the first leads of a team it creates).",
+        "properties": {
+          "logicalId": {
+            "$ref": "#/components/schemas/ManifestV2_logicalId"
+          },
+          "name": {
+            "type": "string",
+            "description": "The team's name in the company, unique there without regard to case (after trimming). TEAM principals ({type: TEAM, name}) name it, also from before it is declared."
+          },
+          "description": {
+            "type": "string",
+            "description": "What the team is for. Absent leaves the description as it is."
+          },
+          "managedBy": {
+            "$ref": "#/components/schemas/ManifestV2_logicalId",
+            "description": "logicalId of a project team (it may be this one, or one declared later) whose members also run this team: they add and remove its members and leads. Absent: the team is run by its leads (and by people with the company's Manage team permission, MANAGE_TEAM_MEMBERS)."
+          },
+          "leads": {
+            "type": "array",
+            "uniqueItems": true,
+            "items": {
+              "type": "string",
+              "format": "email"
+            },
+            "description": "Emails of company members who become the first leads of a team this deploy creates. Used only when the deploy creates the team; later deploys never change leads (the team's leads run that in the app). Each must already be a company member. A team the deploy creates needs leads, managedBy, or a directory rule with a leads side."
+          },
+          "directory": {
+            "$ref": "#/components/schemas/ManifestV2_teamDirectory"
+          }
+        },
+        "additionalProperties": false
+      },
+      "ManifestV2_teamDirectory": {
+        "type": "object",
+        "description": "A directory rule: people whose department or job title, as their own organization's directory reported it at their latest sign-in, matches are on the team (members) or run it (leads), with source DIRECTORY. They leave when they stop matching; nobody removes them by hand. A person matches a side when their department is in its departments OR their job title is in its titles (exact, ignoring case and surrounding spaces). Each side is optional, but the rule must name at least one value. Every deploy of a team the project owns keeps the rule as written.",
+        "properties": {
+          "members": {
+            "$ref": "#/components/schemas/ManifestV2_teamDirectoryMatch"
+          },
+          "leads": {
+            "$ref": "#/components/schemas/ManifestV2_teamDirectoryMatch"
+          }
+        },
+        "additionalProperties": false
+      },
+      "ManifestV2_teamDirectoryMatch": {
+        "type": "object",
+        "properties": {
+          "departments": {
+            "type": "array",
+            "uniqueItems": true,
+            "items": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 255
+            }
+          },
+          "titles": {
+            "type": "array",
+            "uniqueItems": true,
+            "items": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 255
+            }
           }
         },
         "additionalProperties": false

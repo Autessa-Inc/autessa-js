@@ -22,6 +22,7 @@ import type {
 import {
   refId,
   _refIds as refIds,
+  APP_CAPABILITIES,
   appGrantsManifest,
 } from './constructs';
 import type {
@@ -36,6 +37,7 @@ import type {
   Metric,
   NotifyTarget,
   Role,
+  Team,
   ScheduledEvent,
   SecretRef,
   Table,
@@ -101,7 +103,7 @@ function contentType(path: string): string {
 }
 
 /** Kinds the deploy API applies itself: they aren't bundle resources, so they have no dependency entry. */
-const NO_DEPENDENCY_ENTRY = new Set(['Trigger', 'Grant', 'Role', 'RowLevelSecurity', 'ApiKeyScope', 'AppKey', 'Content', 'UpgradeStep', 'LiveCount', 'ChangeLog', 'BucketFeed', 'Check', 'UploadTable', 'NotifyTarget', 'Metric', 'Alarm']);
+const NO_DEPENDENCY_ENTRY = new Set(['Trigger', 'Grant', 'Role', 'Team', 'RowLevelSecurity', 'ApiKeyScope', 'AppKey', 'Content', 'UpgradeStep', 'LiveCount', 'ChangeLog', 'BucketFeed', 'Check', 'UploadTable', 'NotifyTarget', 'Metric', 'Alarm']);
 
 export function hashBytes(bytes: Uint8Array): string {
   return `sha256:${createHash('sha256').update(bytes).digest('hex')}`;
@@ -436,6 +438,126 @@ function checkReferences(manifest: ManifestV2, files: BuildFile[]): void {
   if (problems.length) throw new Error(problems.join(' '));
 }
 
+/** Most values one side of a directory rule may list (departments plus titles), and the longest value. */
+const DIRECTORY_MAX_VALUES = 100;
+const DIRECTORY_MAX_LENGTH = 255;
+const EMAIL = /^[^@\s]+@[^@\s]+$/;
+
+/** Problems with one team's `directory` rule; it must name at least one value, on a side that names one. */
+function directoryProblems(id: string, directory: unknown): string[] {
+  if (!directory || typeof directory !== 'object' || Array.isArray(directory)) return [`Team ${id}: directory must be { members?, leads? }.`];
+  const out: string[] = [];
+  const rule = directory as Json;
+  for (const k of Object.keys(rule)) if (k !== 'members' && k !== 'leads') out.push(`Team ${id}: directory has no "${k}". It takes members and leads.`);
+  let sides = 0;
+  for (const side of ['members', 'leads']) {
+    const match = rule[side];
+    if (match === undefined) continue;
+    sides++;
+    if (!match || typeof match !== 'object' || Array.isArray(match)) {
+      out.push(`Team ${id}: directory ${side} must be { departments?, titles? }.`);
+      continue;
+    }
+    let count = 0;
+    for (const k of Object.keys(match)) if (k !== 'departments' && k !== 'titles') out.push(`Team ${id}: directory ${side} has no "${k}". It takes departments and titles.`);
+    for (const field of ['departments', 'titles']) {
+      const values = (match as Json)[field];
+      if (values === undefined) continue;
+      if (!Array.isArray(values)) {
+        out.push(`Team ${id}: directory ${side}.${field} must be a list.`);
+        continue;
+      }
+      const seen = new Set<string>();
+      for (const v of values) {
+        const text = typeof v === 'string' ? v.trim() : '';
+        if (!text) out.push(`Team ${id}: directory ${side}.${field} has an empty value.`);
+        else if (text.length > DIRECTORY_MAX_LENGTH) out.push(`Team ${id}: a directory ${side}.${field} value is longer than ${DIRECTORY_MAX_LENGTH} characters.`);
+        else if (seen.has(text.toLowerCase())) out.push(`Team ${id}: directory ${side}.${field} lists "${text}" twice.`);
+        else seen.add(text.toLowerCase());
+      }
+      count += values.length;
+    }
+    if (count === 0) out.push(`Team ${id}: directory ${side} names no department or title.`);
+    if (count > DIRECTORY_MAX_VALUES) out.push(`Team ${id}: directory ${side} may list at most ${DIRECTORY_MAX_VALUES} values.`);
+  }
+  if (sides === 0) out.push(`Team ${id}: a directory rule needs at least one department or title, for members or for leads.`);
+  return out;
+}
+
+/**
+ * Refuses project teams the deploy API would: a team needs a name, no two teams share a name (roles and grants name a
+ * team by it), `managedBy` names a project team (the team itself is allowed), `leads` are email addresses, a directory
+ * rule names at least one department or title, and someone runs the team: `leads`, `managedBy`, or a directory rule
+ * with a `leads` side.
+ */
+function checkTeams(manifest: ManifestV2): void {
+  const teams = ((manifest as unknown as { permissions?: { teams?: Json[] } }).permissions?.teams ?? []);
+  const ids = new Set(teams.map((t) => String(t['logicalId'])));
+  const byName = new Map<string, string>();
+  const problems: string[] = [];
+  for (const t of teams) {
+    const id = String(t['logicalId']);
+    const name = typeof t['name'] === 'string' ? t['name'].trim() : '';
+    if (!name) throw new Error(`Team ${id} needs a name.`);
+    const other = byName.get(name.toLowerCase());
+    if (other !== undefined) throw new Error(`Teams ${other} and ${id} are both named "${name}". Roles and grants name a team by its name, so each needs its own.`);
+    byName.set(name.toLowerCase(), id);
+    const managedBy = t['managedBy'];
+    if (managedBy !== undefined && !ids.has(String(managedBy))) {
+      throw new Error(`Team ${id}: managedBy names "${String(managedBy)}", which isn't a project team. Name a Team in this project, or the team itself.`);
+    }
+    const leads = t['leads'];
+    if (leads !== undefined && !Array.isArray(leads)) problems.push(`Team ${id}: leads must be a list of email addresses.`);
+    const seen = new Set<string>();
+    for (const e of Array.isArray(leads) ? leads : []) {
+      const email = typeof e === 'string' ? e.trim() : '';
+      // A {{variable}} is filled in at deploy, so it can't be checked here.
+      if (!/\{\{.*\}\}/.test(email) && !EMAIL.test(email)) problems.push(`Team ${id}: leads lists "${String(e)}", which isn't an email address.`);
+      else if (seen.has(email.toLowerCase())) problems.push(`Team ${id}: leads lists "${email}" twice.`);
+      else seen.add(email.toLowerCase());
+    }
+    if (t['directory'] !== undefined) problems.push(...directoryProblems(id, t['directory']));
+    const directoryLeads = (t['directory'] as Json | undefined)?.['leads'];
+    if (!(Array.isArray(leads) && leads.length) && managedBy === undefined && directoryLeads === undefined) {
+      problems.push(`Team ${id} would have nobody to run it: give it leads (company members' emails), a managedBy team, or a directory rule with a leads side.`);
+    }
+  }
+  if (problems.length) throw new Error(problems.join(' '));
+}
+
+/** Why the deploy API refuses a grant on a work queue. */
+export const WORK_QUEUE_GRANT_REFUSAL = (id: string): string =>
+  `A grant names work queue "${id}". Work queues have no sharing: anyone in the company may add work to one, and each item runs as the person who added it, so grant USE on the tools its items run instead.`;
+
+/** Refuses a grant the deploy API would: one on a work queue. */
+function checkGrants(manifest: ManifestV2): void {
+  const m = manifest as unknown as { resources?: { workQueues?: Json[] }; permissions?: { grants?: Json[] } };
+  const queues = new Set((m.resources?.workQueues ?? []).map((q) => String(q['logicalId'])));
+  const problems = (m.permissions?.grants ?? []).filter((g) => queues.has(String(g['resource']))).map((g) => WORK_QUEUE_GRANT_REFUSAL(String(g['resource'])));
+  if (problems.length) throw new Error(problems.join(' '));
+}
+
+/** Refuses an app capability the deploy API doesn't know, or one listed twice. */
+function checkAppCapabilities(manifest: ManifestV2): void {
+  const problems: string[] = [];
+  for (const a of ((manifest as unknown as { apps?: Json[] }).apps ?? [])) {
+    const caps = a['capabilities'];
+    if (caps === undefined) continue;
+    const id = String(a['logicalId']);
+    if (!Array.isArray(caps)) {
+      problems.push(`App ${id}: capabilities must be a list.`);
+      continue;
+    }
+    const seen = new Set<string>();
+    for (const c of caps) {
+      if (!(APP_CAPABILITIES as readonly unknown[]).includes(c)) problems.push(`App ${id}: "${String(c)}" is not an app capability. Use ${APP_CAPABILITIES.join(', ')}.`);
+      else if (seen.has(String(c))) problems.push(`App ${id}: capabilities lists ${String(c)} twice.`);
+      else seen.add(String(c));
+    }
+  }
+  if (problems.length) throw new Error(problems.join(' '));
+}
+
 /** Refuses a role's permission strings here, the way the deploy API would, so it isn't a 400 at deploy. */
 function checkRolePermissions(manifest: ManifestV2): void {
   const m = manifest as unknown as { resources?: { tables?: Json[] }; permissions?: { roles?: Json[] } };
@@ -546,7 +668,7 @@ export function projectToManifest(project: Project, projectDir: string, opts: Bu
   };
   const r = Object.fromEntries(RESOURCE_KINDS.map((k) => [k, [] as Json[]])) as ResourceLists;
   const apps: Json[] = [];
-  const permissions = { roles: [] as Json[], grants: [] as Json[], rowLevelSecurity: [] as Json[], apiKeyScopes: [] as Json[], roleOnlyTables: [] as string[] };
+  const permissions = { roles: [] as Json[], teams: [] as Json[], grants: [] as Json[], rowLevelSecurity: [] as Json[], apiKeyScopes: [] as Json[], roleOnlyTables: [] as string[] };
   const firewallPolicies: Json[] = [];
   const deps: Record<string, string[]> = {};
   const triggersByTable = new Map<string, Trigger[]>();
@@ -667,6 +789,7 @@ export function projectToManifest(project: Project, projectDir: string, opts: Bu
           customDomain: p.customDomain,
           auth: p.auth,
           grants: p.grants ? appGrantsManifest(p.grants) : undefined,
+          capabilities: p.capabilities ? [...p.capabilities] : undefined,
         }),
       );
     } else if (res0.kind === 'AppKey') {
@@ -728,6 +851,8 @@ export function projectToManifest(project: Project, projectDir: string, opts: Bu
       r.secretRefs.push(compact({ logicalId: res.logicalId, name: res.props.name, description: res.props.description }));
     } else if (res0.kind === 'Role') {
       permissions.roles.push((res0 as Role).toManifest());
+    } else if (res0.kind === 'Team') {
+      permissions.teams.push((res0 as Team).toManifest() as unknown as Json);
     } else if (res0.kind === 'Grant') {
       permissions.grants.push((res0 as Grant).toManifest());
     } else if (res0.kind === 'ApiKeyScope') {
@@ -756,13 +881,16 @@ export function projectToManifest(project: Project, projectDir: string, opts: Bu
     files: refs.length ? refs : undefined,
   }) as unknown as ManifestV2;
   checkRolePermissions(manifest);
+  checkTeams(manifest);
+  checkGrants(manifest);
+  checkAppCapabilities(manifest);
   checkReferences(manifest, list);
   checkProjectMetrics(manifest);
   checkUploadKeyRoles(manifest);
   return { manifest: normalizePlaceholders(manifest), files: list, warnings };
 }
 
-const APP_KEYS = new Set(['logicalId', 'name', 'description', 'files', 'publish', 'deleteMissingFiles', 'entry', 'customDomain', 'auth', 'grants']);
+const APP_KEYS = new Set(['logicalId', 'name', 'description', 'files', 'publish', 'deleteMissingFiles', 'entry', 'customDomain', 'auth', 'grants', 'capabilities']);
 const LEGACY_KINDS = ['triggers'];
 const SECRET_REF_KEYS = new Set(['logicalId', 'name', 'description']);
 
@@ -861,7 +989,11 @@ export function yamlToManifest(doc: Record<string, unknown>, projectDir: string,
   for (const [kind, list2] of Object.entries(resources)) for (const item of list2 ?? []) check(item['logicalId'], `resources.${kind}`);
   for (const a of outApps) check(a['logicalId'], 'apps');
   for (const role of (doc['permissions'] as { roles?: Json[] } | undefined)?.roles ?? []) check(role['logicalId'], 'permissions.roles');
+  for (const team of (doc['permissions'] as { teams?: Json[] } | undefined)?.teams ?? []) check(team['logicalId'], 'permissions.teams');
   checkRolePermissions(manifest);
+  checkTeams(manifest);
+  checkGrants(manifest);
+  checkAppCapabilities(manifest);
   checkReferences(manifest, list);
   checkProjectMetrics(manifest);
   checkUploadKeyRoles(manifest);
