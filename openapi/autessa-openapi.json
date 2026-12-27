@@ -21395,6 +21395,12 @@
                   "$ref": "#/components/schemas/ManifestV2_changeLog"
                 }
               },
+              "archives": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/ManifestV2_archive"
+                }
+              },
               "bucketFeeds": {
                 "type": "array",
                 "items": {
@@ -30876,6 +30882,65 @@
             "type": "integer",
             "minimum": 1,
             "maximum": 43200
+          }
+        },
+        "additionalProperties": false
+      },
+      "ManifestV2_archive": {
+        "type": "object",
+        "required": [
+          "logicalId",
+          "source",
+          "analyticsTable",
+          "hotDays",
+          "archiveYears"
+        ],
+        "description": "Copies a project table (appendOnly) or a project change log into a project analytics table as rows are added, once each, then keeps hotDays days in the table and archives each older day for archiveYears years under the lock. A masked column is never copied; a change log copies that it changed, not its value. The analytics table is partitioned by DAY of created_at (a table) or at (a change log). One per analytics table.",
+        "properties": {
+          "logicalId": {
+            "$ref": "#/components/schemas/ManifestV2_logicalId"
+          },
+          "source": {
+            "type": "object",
+            "description": "Exactly one of table or changeLog.",
+            "minProperties": 1,
+            "maxProperties": 1,
+            "properties": {
+              "table": {
+                "$ref": "#/components/schemas/ManifestV2_logicalId"
+              },
+              "changeLog": {
+                "$ref": "#/components/schemas/ManifestV2_logicalId"
+              }
+            },
+            "additionalProperties": false
+          },
+          "analyticsTable": {
+            "$ref": "#/components/schemas/ManifestV2_logicalId"
+          },
+          "partitionBy": {
+            "enum": [
+              "day"
+            ],
+            "default": "day"
+          },
+          "hotDays": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "archiveYears": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 99
+          },
+          "lock": {
+            "enum": [
+              "GOVERNANCE",
+              "COMPLIANCE",
+              "NONE"
+            ],
+            "default": "GOVERNANCE",
+            "description": "GOVERNANCE: archived days can't be deleted early without a governance bypass. COMPLIANCE: by anyone, and the lock can't be weakened or shortened. NONE: no storage lock."
           }
         },
         "additionalProperties": false

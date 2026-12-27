@@ -7273,6 +7273,7 @@ export interface components {
                 upgradeSteps?: components["schemas"]["ManifestV2_upgradeStep"][];
                 liveCounts?: components["schemas"]["ManifestV2_liveCount"][];
                 changeLogs?: components["schemas"]["ManifestV2_changeLog"][];
+                archives?: components["schemas"]["ManifestV2_archive"][];
                 bucketFeeds?: components["schemas"]["ManifestV2_bucketFeed"][];
                 checks?: components["schemas"]["ManifestV2_check"][];
                 uploadTables?: components["schemas"]["ManifestV2_uploadTable"][];
@@ -10220,6 +10221,29 @@ export interface components {
             fullCheckEveryHours?: number;
             maxAttempts?: number;
             timeoutSeconds?: number;
+        };
+        /** @description Copies a project table (appendOnly) or a project change log into a project analytics table as rows are added, once each, then keeps hotDays days in the table and archives each older day for archiveYears years under the lock. A masked column is never copied; a change log copies that it changed, not its value. The analytics table is partitioned by DAY of created_at (a table) or at (a change log). One per analytics table. */
+        ManifestV2_archive: {
+            logicalId: components["schemas"]["ManifestV2_logicalId"];
+            /** @description Exactly one of table or changeLog. */
+            source: {
+                table?: components["schemas"]["ManifestV2_logicalId"];
+                changeLog?: components["schemas"]["ManifestV2_logicalId"];
+            };
+            analyticsTable: components["schemas"]["ManifestV2_logicalId"];
+            /**
+             * @default day
+             * @enum {unknown}
+             */
+            partitionBy: "day";
+            hotDays: number;
+            archiveYears: number;
+            /**
+             * @description GOVERNANCE: archived days can't be deleted early without a governance bypass. COMPLIANCE: by anyone, and the lock can't be weakened or shortened. NONE: no storage lock.
+             * @default GOVERNANCE
+             * @enum {unknown}
+             */
+            lock: "GOVERNANCE" | "COMPLIANCE" | "NONE";
         };
         /** @description Keeps every change to these columns of a project table: the old and new value, who and when, written together with the change. Entries can't be edited or deleted, and they are sealed so that tampering shows. A masked column's changes are kept without its value. One per table. */
         ManifestV2_changeLog: {

@@ -31,8 +31,10 @@ import type {
   AnalyticsTable,
   AnalyticsType,
   BucketFeed,
+  Archive,
   ChangeLog,
   Check,
+  Ref,
   LiveCount,
   Metric,
   NotifyTarget,
@@ -103,7 +105,7 @@ function contentType(path: string): string {
 }
 
 /** Kinds the deploy API applies itself: they aren't bundle resources, so they have no dependency entry. */
-const NO_DEPENDENCY_ENTRY = new Set(['Trigger', 'Grant', 'Role', 'Team', 'RowLevelSecurity', 'ApiKeyScope', 'AppKey', 'Content', 'UpgradeStep', 'LiveCount', 'ChangeLog', 'BucketFeed', 'Check', 'UploadTable', 'NotifyTarget', 'Metric', 'Alarm']);
+const NO_DEPENDENCY_ENTRY = new Set(['Trigger', 'Grant', 'Role', 'Team', 'RowLevelSecurity', 'ApiKeyScope', 'AppKey', 'Content', 'UpgradeStep', 'LiveCount', 'ChangeLog', 'Archive', 'BucketFeed', 'Check', 'UploadTable', 'NotifyTarget', 'Metric', 'Alarm']);
 
 export function hashBytes(bytes: Uint8Array): string {
   return `sha256:${createHash('sha256').update(bytes).digest('hex')}`;
@@ -223,7 +225,7 @@ function authGateEntry({ verifierTool, ...gate }: AuthGate): Json {
 }
 
 /** Resource lists the deploy API applies, in manifest order. */
-const RESOURCE_KINDS = ['secretRefs', 'tables', 'types', 'tools', 'agents', 'managers', 'scheduledEvents', 'webhooks', 'mcpServers', 'externalConnectors', 'phoneNumbers', 'appKeys', 'workQueues', 'content', 'upgradeSteps', 'liveCounts', 'changeLogs', 'bucketFeeds', 'checks', 'uploadTables', 'notifyTargets', 'metrics', 'alarms'] as const;
+const RESOURCE_KINDS = ['secretRefs', 'tables', 'types', 'tools', 'agents', 'managers', 'scheduledEvents', 'webhooks', 'mcpServers', 'externalConnectors', 'phoneNumbers', 'appKeys', 'workQueues', 'content', 'upgradeSteps', 'liveCounts', 'changeLogs', 'bucketFeeds', 'checks', 'uploadTables', 'notifyTargets', 'metrics', 'alarms', 'archives'] as const;
 type ResourceLists = Record<(typeof RESOURCE_KINDS)[number], Json[]>;
 
 const TRIGGER_EVENTS: Record<string, string> = { ROW_INSERTED: 'INSERT', ROW_UPDATED: 'UPDATE', ROW_DELETED: 'DELETE', ROW_CHANGED: 'ANY' };
@@ -538,7 +540,7 @@ export const WORK_QUEUE_GRANT_REFUSAL = (id: string): string =>
   `A grant names work queue "${id}". Work queues have no sharing: anyone in the company may add work to one, and each item runs as the person who added it, so grant USE on the tools its items run instead.`;
 
 /** Resource kinds that have no sharing, so no grant may name them. */
-const UNSHARED_KINDS = ['content', 'upgradeSteps', 'liveCounts', 'changeLogs', 'bucketFeeds', 'checks', 'uploadTables', 'notifyTargets', 'metrics', 'alarms'];
+const UNSHARED_KINDS = ['content', 'upgradeSteps', 'liveCounts', 'changeLogs', 'bucketFeeds', 'checks', 'uploadTables', 'notifyTargets', 'metrics', 'alarms', 'archives'];
 /** Why the deploy API refuses a level on a secretRef: Secrets are shared for use, or for Reveal on a revealable one. */
 const SECRET_GRANT_LEVELS = 'Secrets are shared for use: give USE, or REVEAL on a secret marked revealable. Manage a secret in Autessa.';
 /** Why the deploy API refuses a level on an app key, which is use-only. */
@@ -888,6 +890,15 @@ export function projectToManifest(project: Project, projectDir: string, opts: Bu
     } else if (res0.kind === 'ChangeLog') {
       const { table, columns } = (res0 as ChangeLog).props;
       r.changeLogs.push(compact({ logicalId: res0.logicalId, table: refId(table), columns }));
+    } else if (res0.kind === 'Archive') {
+      const { source, analyticsTable, ...rest } = (res0 as Archive).props;
+      const from = source as { table?: Ref; changeLog?: Ref };
+      r.archives.push(compact({
+        logicalId: res0.logicalId,
+        source: from.table !== undefined ? { table: refId(from.table) } : { changeLog: refId(from.changeLog) },
+        analyticsTable: refId(analyticsTable),
+        ...rest,
+      }));
     } else if (res0.kind === 'BucketFeed') {
       const { queue, tool, fileTools, connectionTools, ...rest } = (res0 as BucketFeed).props;
       r.bucketFeeds.push(compact({

@@ -62,6 +62,7 @@ export type ResourceKind =
   | 'UpgradeStep'
   | 'LiveCount'
   | 'ChangeLog'
+  | 'Archive'
   | 'BucketFeed'
   | 'Check'
   | 'UploadTable'
@@ -1522,6 +1523,55 @@ export class ChangeLog extends Resource {
   }
   override dependencies(): string[] {
     return [refId(this.props.table)!];
+  }
+}
+
+export interface ArchiveProps {
+  /** What is copied: an append-only table, or a change log. */
+  source: { table: Ref<Table> } | { changeLog: Ref<ChangeLog> };
+  /**
+   * Where it is copied: an analytics table partitioned by DAY of `created_at` (a table: with `id`, `created_at` and some of the
+   * table's columns) or of `at` (a change log: with `entry_id`, `at` and any of `tx`, `row_id`, `op`, `before`, `after`, `actor`).
+   */
+  analyticsTable: Ref<AnalyticsTable>;
+  /** The only one: each day is archived whole. */
+  partitionBy?: 'day';
+  /** Days kept queryable in the analytics table. */
+  hotDays: number;
+  /** Years each older day is kept in the archive (1 to 99). */
+  archiveYears: number;
+  /** GOVERNANCE (the default), COMPLIANCE (nobody can delete early, or weaken it) or NONE. */
+  lock?: 'GOVERNANCE' | 'COMPLIANCE' | 'NONE';
+}
+
+/**
+ * Copies a table (append-only) or a change log into an analytics table as rows are added, once each, then keeps `hotDays` days
+ * queryable and archives each older day for `archiveYears` years under `lock`. A masked column is never copied. One per analytics
+ * table.
+ */
+export class Archive extends Resource {
+  readonly kind = 'Archive' as const;
+  constructor(
+    project: Project,
+    logicalId: string,
+    readonly props: ArchiveProps,
+  ) {
+    super(project, logicalId);
+    const fail = (why: string): never => {
+      throw new Error(`Archive ${logicalId} ${why}`);
+    };
+    const source = props?.source as { table?: Ref<Table>; changeLog?: Ref<ChangeLog> } | undefined;
+    if (!source || !source.table === !source.changeLog) fail('needs a source: a table or a changeLog, not both.');
+    if (!props.analyticsTable) fail('needs an analyticsTable.');
+    if (props.partitionBy !== undefined && props.partitionBy !== 'day') fail('is partitioned by day.');
+    if (!Number.isInteger(props.hotDays) || props.hotDays < 1) fail('needs hotDays, a whole number of 1 or more.');
+    if (!Number.isInteger(props.archiveYears) || props.archiveYears < 1 || props.archiveYears > 99) fail('needs archiveYears, from 1 to 99.');
+    if (props.hotDays + Math.ceil(365.25 * props.archiveYears) > 36500) fail('keeps at most 36500 days in all.');
+    if (props.lock !== undefined && !['GOVERNANCE', 'COMPLIANCE', 'NONE'].includes(props.lock)) fail('has lock GOVERNANCE, COMPLIANCE or NONE.');
+  }
+  override dependencies(): string[] {
+    const source = this.props.source as { table?: Ref<Table>; changeLog?: Ref<ChangeLog> };
+    return [refId(source.table ?? source.changeLog)!, refId(this.props.analyticsTable)!];
   }
 }
 

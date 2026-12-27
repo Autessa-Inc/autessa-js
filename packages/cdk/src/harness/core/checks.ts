@@ -303,6 +303,15 @@ export function checkManifest(input: CheckInput): CheckResult {
     hasColumns(where, String(c.table), c.columns ?? []);
   }
   onePerTable(res.changeLogs ?? [], 'change logs');
+  const archivedInto = new Set<string>();
+  for (const a of res.archives ?? []) {
+    const where = `Archive "${String(a.logicalId)}"`;
+    if (a.source?.table !== undefined) names(where, 'tables', 'table', [a.source.table]);
+    else names(where, 'changeLogs', 'change log', [a.source?.changeLog]);
+    names(where, 'tables', 'table', [a.analyticsTable]);
+    if (archivedInto.has(String(a.analyticsTable))) error('TWICE', `${where}: another archive copies into "${String(a.analyticsTable)}".`);
+    archivedInto.add(String(a.analyticsTable));
+  }
   for (const b of res.bucketFeeds ?? []) {
     const where = `Bucket feed "${String(b.logicalId)}"`;
     names(where, 'workQueues', 'work queue', [b.queue]);
@@ -440,7 +449,7 @@ export function checkManifest(input: CheckInput): CheckResult {
   for (const g of p.grants ?? []) {
     const kind = kindOf.get(String(g.resource));
     if (!kind || kind === 'roles' || kind === 'teams') error('BAD_REFERENCE', `A grant names "${String(g.resource)}", which is not a project resource.`);
-    else if (['content', 'upgradeSteps', 'liveCounts', 'changeLogs', 'bucketFeeds', 'checks', 'uploadTables', 'notifyTargets', 'metrics', 'alarms'].includes(kind)) error('BAD_GRANT', `A grant names "${String(g.resource)}" (${kind}), which has no sharing. Grants can name types, secretRefs, appKeys, phoneNumbers and workQueues among the project's other resources.`);
+    else if (['content', 'upgradeSteps', 'liveCounts', 'changeLogs', 'bucketFeeds', 'checks', 'uploadTables', 'notifyTargets', 'metrics', 'alarms', 'archives'].includes(kind)) error('BAD_GRANT', `A grant names "${String(g.resource)}" (${kind}), which has no sharing. Grants can name types, secretRefs, appKeys, phoneNumbers and workQueues among the project's other resources.`);
     const level = String(g.level).toUpperCase();
     if (!LEVELS.includes(level)) error('BAD_GRANT', `Unknown level "${String(g.level)}": use VIEW, USE, EDIT or ADMIN, or REVEAL on a secretRef.`);
     else if (kind === 'secretRefs' && !['VIEW', 'READ', 'USE', 'WRITE', 'REVEAL'].includes(level)) error('BAD_GRANT', `Grant on "${String(g.resource)}": Secrets are shared for use: give USE, or REVEAL on a secret marked revealable. Manage a secret in Autessa.`);

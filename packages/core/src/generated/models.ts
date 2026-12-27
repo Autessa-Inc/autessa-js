@@ -681,5 +681,6 @@ export type ManifestV2_metric = components['schemas']['ManifestV2_metric'];
 export type ManifestV2_alarm = components['schemas']['ManifestV2_alarm'];
 export type ManifestV2_check = components['schemas']['ManifestV2_check'];
 export type ManifestV2_bucketFeed = components['schemas']['ManifestV2_bucketFeed'];
+export type ManifestV2_archive = components['schemas']['ManifestV2_archive'];
 export type ManifestV2_changeLog = components['schemas']['ManifestV2_changeLog'];
 export type ManifestV2_liveCount = components['schemas']['ManifestV2_liveCount'];
