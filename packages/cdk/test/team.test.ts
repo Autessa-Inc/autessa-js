@@ -6,7 +6,7 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { APP_CAPABILITIES, App, Grant, Project, Role, Table, Team, WorkQueue, createHarness, projectToManifest, renderDiff, yamlToManifest } from '../src/internal';
+import { APP_CAPABILITIES, App, Grant, Project, Role, Table, Team, createHarness, projectToManifest, renderDiff, yamlToManifest } from '../src/internal';
 import { checkManifest } from '../src/harness/core';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -165,21 +165,6 @@ describe('Team leads and directory rules', () => {
     expect(errors([{ logicalId: 'tm_a', name: 'A' }])).toMatch(/would have nobody to run it/);
     expect(errors([{ logicalId: 'tm_a', name: 'A', leads: ['nope'] }])).toMatch(/leads lists "nope", which isn't an email address/);
     expect(errors([{ logicalId: 'tm_a', name: 'A', managedBy: 'tm_a', directory: {} }])).toMatch(/a directory rule needs at least one department or title/);
-  });
-});
-
-describe('work queue grants', () => {
-  const REFUSAL = 'A grant names work queue "q_jobs". Work queues have no sharing: anyone in the company may add work to one, and each item runs as the person who added it, so grant USE on the tools its items run instead.';
-
-  it('are refused at build, in autessa.yaml and by local checks', () => {
-    const p = new Project({ name: 'q' });
-    const q = new WorkQueue(p, 'q_jobs');
-    new Grant(p, 'g_jobs', { principal: { company: true }, resource: q, level: 'USE' });
-    expect(() => build(p)).toThrow(REFUSAL);
-    const doc = { name: 'y', resources: { workQueues: [{ logicalId: 'q_jobs', name: 'q_jobs' }] }, permissions: { grants: [{ resource: 'q_jobs', principal: { type: 'COMPANY' }, level: 'USE' }] } };
-    expect(() => yamlToManifest(doc, tmpdir())).toThrow(REFUSAL);
-    const errors = checkManifest({ manifest: { schemaVersion: 2, ...doc }, sources: {}, localSecrets: [], parse: () => '' }).errors.map((e: { message: string }) => e.message);
-    expect(errors).toContain(REFUSAL);
   });
 });
 

@@ -276,6 +276,7 @@ function tableSchema(t: Table, triggers: Json[]): Json {
     indexes: p.indexes,
     tags: p.tags,
     appendOnly: p.appendOnly,
+    rowShares: p.rowShares ? compact({ group: p.rowShares.group, groupColumn: p.rowShares.groupColumn }) : undefined,
     dbTriggers: triggers.length ? triggers : undefined,
   });
 }
@@ -525,15 +526,50 @@ function checkTeams(manifest: ManifestV2): void {
   if (problems.length) throw new Error(problems.join(' '));
 }
 
-/** Why the deploy API refuses a grant on a work queue. */
+/**
+ * Why the deploy API refused a grant on a work queue, up to 0.4.0.
+ *
+ * @deprecated Work queues are shared like any other resource now: a grant may name one, and the build no longer refuses
+ * it. A queue a deploy creates is private (to the person deploying, company admins and what the project's grants share
+ * it with), so grant `USE` on it to whoever runs the tools that add its work. Kept so 0.4.0 code still compiles; it will
+ * be removed in a later release.
+ */
 export const WORK_QUEUE_GRANT_REFUSAL = (id: string): string =>
   `A grant names work queue "${id}". Work queues have no sharing: anyone in the company may add work to one, and each item runs as the person who added it, so grant USE on the tools its items run instead.`;
 
-/** Refuses a grant the deploy API would: one on a work queue. */
+/** Resource kinds that have no sharing, so no grant may name them. */
+const UNSHARED_KINDS = ['content', 'upgradeSteps', 'liveCounts', 'changeLogs', 'bucketFeeds', 'checks', 'uploadTables', 'notifyTargets', 'metrics', 'alarms'];
+/** Why the deploy API refuses a level on a secretRef: Secrets are shared for use, or for Reveal on a revealable one. */
+const SECRET_GRANT_LEVELS = 'Secrets are shared for use: give USE, or REVEAL on a secret marked revealable. Manage a secret in Autessa.';
+/** Why the deploy API refuses a level on an app key, which is use-only. */
+const APP_KEY_GRANT_LEVELS = 'App keys are use-only: give USE. Nobody can view, rotate or widen a key through a grant.';
+/** Why the deploy API refuses REVEAL on anything but a secretRef. */
+const REVEAL_ONLY_SECRETS = 'REVEAL is only for secretRefs.';
+
+/**
+ * Why the deploy API would refuse a grant of `level` on resource `id` of `kind`, or undefined. A secretRef takes VIEW or
+ * USE (READ and WRITE are the same: Use) or REVEAL; an app key takes VIEW or USE; REVEAL is only for secretRefs; and
+ * content, upgrade steps, live counts, change logs, bucket feeds, checks, upload tables, notify targets, metrics and
+ * alarms have no sharing. Whether a secret is sealed is known only in the tenant: the deploy preview refuses REVEAL on one.
+ */
+function grantRefusal(id: string, kind: string | undefined, level: unknown): string | undefined {
+  if (kind !== undefined && UNSHARED_KINDS.includes(kind)) {
+    return `A grant names "${id}" (${kind}), which has no sharing. Grants can name types, secretRefs, appKeys, phoneNumbers and workQueues among the project's other resources.`;
+  }
+  const l = typeof level === 'string' ? level.trim().toUpperCase() : '';
+  if (kind === 'secretRefs') return ['VIEW', 'READ', 'USE', 'WRITE', 'REVEAL'].includes(l) ? undefined : `Grant on "${id}": ${SECRET_GRANT_LEVELS}`;
+  if (kind === 'appKeys') return ['VIEW', 'READ', 'USE', 'WRITE'].includes(l) ? undefined : `Grant on "${id}": ${APP_KEY_GRANT_LEVELS}`;
+  return l === 'REVEAL' ? `Grant on "${id}": ${REVEAL_ONLY_SECRETS}` : undefined;
+}
+
+/** Refuses a grant the deploy API would: a level the resource's kind doesn't offer, or a kind with no sharing. */
 function checkGrants(manifest: ManifestV2): void {
-  const m = manifest as unknown as { resources?: { workQueues?: Json[] }; permissions?: { grants?: Json[] } };
-  const queues = new Set((m.resources?.workQueues ?? []).map((q) => String(q['logicalId'])));
-  const problems = (m.permissions?.grants ?? []).filter((g) => queues.has(String(g['resource']))).map((g) => WORK_QUEUE_GRANT_REFUSAL(String(g['resource'])));
+  const m = manifest as unknown as { resources?: Record<string, Json[]>; permissions?: { grants?: Json[] } };
+  const kindOf = new Map<string, string>();
+  for (const [kind, list] of Object.entries(m.resources ?? {})) for (const e of list ?? []) kindOf.set(String(e['logicalId']), kind);
+  const problems = (m.permissions?.grants ?? [])
+    .map((g) => grantRefusal(String(g['resource']), kindOf.get(String(g['resource'])), g['level']))
+    .filter((p): p is string => p !== undefined);
   if (problems.length) throw new Error(problems.join(' '));
 }
 
@@ -559,11 +595,29 @@ function checkAppCapabilities(manifest: ManifestV2): void {
 }
 
 /** Refuses a role's permission strings here, the way the deploy API would, so it isn't a 400 at deploy. */
-function checkRolePermissions(manifest: ManifestV2): void {
-  const m = manifest as unknown as { resources?: { tables?: Json[] }; permissions?: { roles?: Json[] } };
+function checkRolePermissions(manifest: ManifestV2, warn: (w: string) => void = () => {}): void {
+  const m = manifest as unknown as { resources?: { tables?: Json[] }; permissions?: { roles?: Json[]; rowLevelSecurity?: Json[] } };
   const tables = new Map((m.resources?.tables ?? []).map((t) => [squash(String(t['logicalId'])), t]));
   for (const role of m.permissions?.roles ?? []) {
-    const policies = new Set(((role['tablePolicies'] as Json[] | undefined) ?? []).map((p) => p['table']));
+    const written = [
+      ...((role['tablePolicies'] as Json[] | undefined) ?? []),
+      ...(m.permissions?.rowLevelSecurity ?? []).filter((p) => p['role'] === role['logicalId']),
+    ];
+    const policies = new Set(written.map((p) => p['table']));
+    // A written-out policy that writes: every masked column it can write needs a rule saying whether the role reads it.
+    for (const p of written) {
+      const ops = (p['operations'] as string[] | undefined);
+      const writes = p['writeCheck'] !== undefined || ops?.some((o) => o === 'WRITE') === true;
+      if (!writes) continue;
+      const t = tables.get(squash(String(p['table'])));
+      if (!t) continue;
+      const rules = new Map(((p['columnRules'] as Json[] | undefined) ?? []).map((r) => [String(r['columnName']), r]));
+      const blind = maskedColumnsOf(t).filter((c) => {
+        const r = rules.get(c);
+        return !r || (r['writable'] !== false && String(r['visibility'] ?? '').toUpperCase() !== 'VISIBLE');
+      });
+      if (blind.length) warn(maskedWriterError(String(role['logicalId']), String(t['logicalId']), blind));
+    }
     for (const raw of (role['permissions'] as string[] | undefined) ?? []) {
       const permission = String(raw).trim().toUpperCase();
       const suffix = permission.endsWith('_WRITE') ? '_WRITE' : permission.endsWith('_READ') ? '_READ' : undefined;
@@ -571,7 +625,14 @@ function checkRolePermissions(manifest: ManifestV2): void {
       if (!suffix || (table !== ALL_TABLES && !tables.has(squash(table)))) {
         throw new Error(`Role ${role['logicalId']}: permission "${raw}" must be <table>_READ or <table>_WRITE, where <table> is a table in this project, or TABLE for all of them.`);
       }
-      if (suffix === '_WRITE') continue;
+      if (suffix === '_WRITE') {
+        for (const t of table === ALL_TABLES ? tables.values() : [tables.get(squash(table))!]) {
+          if (policies.has(t['logicalId'])) continue;
+          const masked = maskedColumnsOf(t);
+          if (masked.length) warn(maskedWriterError(String(role['logicalId']), String(t['logicalId']), masked));
+        }
+        continue;
+      }
       // A read-only policy names every column.
       for (const t of table === ALL_TABLES ? tables.values() : [tables.get(squash(table))!]) {
         const columns = (t['schema'] as { columnDefinitions?: unknown[] } | undefined)?.columnDefinitions;
@@ -581,6 +642,22 @@ function checkRolePermissions(manifest: ManifestV2): void {
       }
     }
   }
+}
+
+function maskedColumnsOf(t: Json): string[] {
+  const columns = ((t['schema'] as { columnDefinitions?: Json[] } | undefined)?.columnDefinitions ?? []);
+  return columns.filter((c) => c['masked'] === true).map((c) => String(c['columnName']));
+}
+
+/**
+ * A role that can write a masked column it can't read: it sees the placeholder, and saving the row writes the
+ * placeholder (or an empty value) over the real one. Masked columns read masked unless a rule makes them VISIBLE.
+ */
+function maskedWriterError(role: string, table: string, columns: string[]): string {
+  return `Role ${role}: it can write the masked column${columns.length > 1 ? 's' : ''} ${columns.map((c) => `"${c}"`).join(', ')} `
+    + `of table "${table}" but reads ${columns.length > 1 ? 'them' : 'it'} masked, so an app that saves the whole row it read `
+    + `writes the placeholder over the real value. Give the table a rowLevelSecurity policy for this role with a column rule for each: visibility VISIBLE `
+    + `to read and write it, or writable: false to leave it unread and unchanged.`;
 }
 
 /** The name a project metric can't take: the platform's own count of alarms. */
@@ -841,6 +918,7 @@ export function projectToManifest(project: Project, projectDir: string, opts: Bu
       r.content.push(compact({
         logicalId: c.logicalId, table: refId(p.table), key: p.key, policy: p.policy, columns: p.columns,
         source: f ? { path: f.path, hash: f.hash } : undefined, rows: p.rows as unknown as Json[] | undefined,
+        whenAddedLater: p.whenAddedLater as Json | undefined,
       }));
     } else if (res0.kind === 'PhoneNumber') {
       r.phoneNumbers.push(phoneNumberEntry(res0 as PhoneNumber));
@@ -880,7 +958,7 @@ export function projectToManifest(project: Project, projectDir: string, opts: Bu
     variables: Object.keys(variables).length ? variables : undefined,
     files: refs.length ? refs : undefined,
   }) as unknown as ManifestV2;
-  checkRolePermissions(manifest);
+  checkRolePermissions(manifest, warn);
   checkTeams(manifest);
   checkGrants(manifest);
   checkAppCapabilities(manifest);
@@ -990,7 +1068,7 @@ export function yamlToManifest(doc: Record<string, unknown>, projectDir: string,
   for (const a of outApps) check(a['logicalId'], 'apps');
   for (const role of (doc['permissions'] as { roles?: Json[] } | undefined)?.roles ?? []) check(role['logicalId'], 'permissions.roles');
   for (const team of (doc['permissions'] as { teams?: Json[] } | undefined)?.teams ?? []) check(team['logicalId'], 'permissions.teams');
-  checkRolePermissions(manifest);
+  checkRolePermissions(manifest, warn);
   checkTeams(manifest);
   checkGrants(manifest);
   checkAppCapabilities(manifest);

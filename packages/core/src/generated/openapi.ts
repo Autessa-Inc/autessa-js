@@ -7408,6 +7408,10 @@ export interface components {
                 [key: string]: components["schemas"]["ManifestV2_contentPolicy"];
             };
             rows?: Record<string, unknown>[];
+            /** @description Values written instead of the shipped ones when a deploy adds a row to a tenant that already has this content. A first deploy writes the shipped values. A column the rows also have takes policy ADD; one only named here needs no policy. */
+            whenAddedLater?: {
+                [key: string]: unknown;
+            };
             /** @description Instead of rows: a JSON file with the list of rows. */
             source?: {
                 path?: string;
@@ -7437,8 +7441,11 @@ export interface components {
             principal: components["schemas"]["ManifestV2_principal"];
             level: components["schemas"]["ManifestV2_level"];
         };
-        /** @enum {unknown} */
-        ManifestV2_level: "VIEW" | "USE" | "EDIT" | "ADMIN" | "READ" | "WRITE" | "PUBLISH";
+        /**
+         * @description VIEW, USE, EDIT or ADMIN (READ, WRITE and PUBLISH are the same three). A grant on a secretRef or appKey is use-only: VIEW or USE give Use; a secretRef may also be given REVEAL (only on a secret marked revealable). REVEAL is refused on every other kind.
+         * @enum {unknown}
+         */
+        ManifestV2_level: "VIEW" | "USE" | "EDIT" | "ADMIN" | "READ" | "WRITE" | "PUBLISH" | "REVEAL";
         /** @description Stable id of a construct, unique in the project. Deploys match resources on it. */
         ManifestV2_logicalId: string;
         ManifestV2_manager: components["schemas"]["ManifestV2_resource"];
@@ -7476,7 +7483,7 @@ export interface components {
         ManifestV2_principal: {
             /** @enum {unknown} */
             type: "COMPANY" | "ROLE" | "TEAM" | "USER";
-            /** @description Role or team name. A TEAM principal may name a project team (permissions.teams) or a company team. */
+            /** @description Role or team name. */
             name?: string;
             /** @description Member email (USER). */
             email?: string;
@@ -7550,7 +7557,7 @@ export interface components {
         /** @description Content hash, written sha256:<hex> (bare hex is accepted too). */
         ManifestV2_sha256: string;
         ManifestV2_table: {
-            /** @description AutessaDB table schema: tableName, columnDefinitions (columnName, columnType, required, defaultValue, indexed, masked, sensitive...), knowledgeBase, vectorize. indexes: [{columns, unique}]. A plain index on one column sets that column's indexed; unique and multi-column indexes are built on the table, shown in the diff, and a unique index the rows already break is refused on the preview with the count of repeats. */
+            /** @description AutessaDB table schema: tableName, columnDefinitions (columnName, columnType, required, defaultValue, indexed, masked, sensitive, integerBits...), knowledgeBase, vectorize. indexes: [{columns, unique}]. A plain index on one column sets that column's indexed; unique and multi-column indexes are built on the table, shown in the diff, and a unique index the rows already break is refused on the preview with the count of repeats. INTEGER columns of new tables and new columns are 64-bit; integerBits: 64 on an existing 32-bit INTEGER column upgrades it in place (its index is rebuilt in the background, no row is rewritten); leaving integerBits out changes nothing, and a 64-bit column never goes back to 32. */
             schema?: {
                 [key: string]: unknown;
             };

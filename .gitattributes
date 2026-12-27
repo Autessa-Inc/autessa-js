@@ -1,3 +1,5 @@
 # The shared firewall cases are internal: never part of an archive or a public copy.
 packages/firewall/test/scenarios export-ignore
 packages/firewall/test/scenarios.test.ts export-ignore
+# Cross-language vectors: hashed byte for byte, never line-ending converted.
+packages/core/test/vectors/*.json -text

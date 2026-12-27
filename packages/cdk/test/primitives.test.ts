@@ -150,6 +150,30 @@ describe('WorkQueue and Content', () => {
     new Content(p2, 'D', { table: t2, key: 'prompt_key', rows: [{ prompt_key: 'a', nope: 1 }, { prompt_key: 'a' }] });
     expect(codes(buildOf(p2))).toEqual(expect.arrayContaining(['BAD_COLUMN', 'BAD_CONTENT']));
   });
+
+  it('writes whenAddedLater, so a rule a later deploy adds arrives switched off', () => {
+    const p = new Project({ name: 'rules' });
+    const table = new Table(p, 'Rules', { columns: [
+      { name: 'code', type: 'SHORT_TEXT' }, { name: 'text', type: 'LONG_TEXT' }, { name: 'enabled', type: 'BOOLEAN' },
+      { name: 'review_state', type: 'SHORT_TEXT' },
+    ] });
+    const rows = [{ code: '6c', text: 'Personal phones', enabled: true }];
+    new Content(p, 'RuleSet', { table, key: 'code', rows, columns: { enabled: 'ADD' }, whenAddedLater: { enabled: false, review_state: 'NEW' } });
+    const m = buildOf(p);
+    expect(m.resources.content[0].whenAddedLater).toEqual({ enabled: false, review_state: 'NEW' });
+    expect(codes(m)).toEqual([]);
+
+    expect(() => new Content(p, 'A', { table, key: 'code', rows, whenAddedLater: [] as never })).toThrow(/whenAddedLater is an object/);
+    expect(() => new Content(p, 'B', { table, key: 'code', rows, policy: 'ADD', whenAddedLater: { code: 'x' } })).toThrow(/can't set the key column "code"/);
+    expect(() => new Content(p, 'C', { table, key: 'code', rows, whenAddedLater: { enabled: false } })).toThrow(/whenAddedLater sets "enabled", whose policy is OFFER\. A column the rows also have takes policy ADD/);
+    // A column no row has needs no policy.
+    new Content(p, 'D', { table, key: 'code', rows: [{ code: 'x' }], whenAddedLater: { review_state: 'NEW' } });
+
+    const p2 = new Project({ name: 'rules2' });
+    const t2 = new Table(p2, 'Rules', { columns: [{ name: 'code', type: 'SHORT_TEXT' }, { name: 'pin', type: 'SHORT_TEXT', masked: true }] });
+    new Content(p2, 'E', { table: t2, key: 'code', rows: [{ code: 'x' }], whenAddedLater: { nope: 1, pin: '1' } });
+    expect(codes(buildOf(p2))).toEqual(expect.arrayContaining(['BAD_COLUMN', 'BAD_CONTENT']));
+  });
 });
 
 describe('verify before use', () => {

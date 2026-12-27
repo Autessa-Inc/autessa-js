@@ -48,6 +48,19 @@ export {
 } from './agentTools';
 export { env, randomUUID, sha256Hex, bytesToBase64, sleep, webCrypto } from './runtime';
 export { VERSION } from './version';
+export {
+  RequestSigningKey,
+  generateRequestSigningKey,
+  signatureBase,
+  serializeSignatureParams,
+  contentDigest,
+  REQUEST_SIGNING_KEY_ENV,
+  API_KEY_SESSION,
+  SIGNATURE_COMPONENTS,
+  SIGNATURE_TAG,
+  type SignatureParams,
+  type SignedRequestParts,
+} from './requestSigning';
 export { OPERATIONS, SPEC_VERSION, type OperationInfo } from './generated/operations';
 export {
   FIREWALL_ACTION_TABLE,

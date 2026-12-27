@@ -23,6 +23,20 @@ export interface TableDef {
   columns: ColumnDef[];
   byName: Map<string, ColumnDef>;
   appendOnly: boolean;
+  /** Row sharing (`schema.rowShares`): rows shared one by one, and by share group when `group` is set. */
+  rowShares?: { group?: string; groupColumn?: string };
+}
+
+/** A share of one row, or of a share group, with one principal key (`U:<id>`, `T:<team>`, `C:company`). */
+export interface RowShare {
+  id: string;
+  kind: 'ROW' | 'GROUP';
+  table?: string;
+  rowId?: unknown;
+  group?: string;
+  key?: string;
+  principalKey: string;
+  role: 'VIEWER' | 'EDITOR';
 }
 
 export interface Condition {
@@ -34,11 +48,14 @@ export interface Condition {
 export interface Predicate {
   whereGroups: Array<{ logicalOperator?: string; conditions: Condition[] }>;
   groupsLogicalOperator?: string;
+  /** The ROW_SHARE predicate: rows shared with these keys (bound to the caller), editors only when `write`. */
+  rowShare?: { keys: string[]; write?: boolean };
 }
 
 export interface ColumnRule {
   columnName: string;
-  visibility: 'VISIBLE' | 'MASKED' | 'HIDDEN';
+  /** Left out: a plain column reads as it is, a masked one stays masked. */
+  visibility?: 'VISIBLE' | 'MASKED' | 'HIDDEN';
   maskStrategy?: string;
   writable: boolean;
 }
@@ -74,6 +91,8 @@ export interface Access {
   preImage: Predicate[];
   postImage: Predicate[];
   checked: boolean;
+  /** The person's share key (`U:<id>`), for sharing what they write into a row-sharing table. */
+  writerKey?: string;
 }
 
 /** A refusal the platform returns as an error string on the tool's result. */
@@ -116,6 +135,7 @@ export function tableDefOf(raw: Json, id: string): TableDef {
     columns,
     byName: new Map(columns.map((c) => [c.name, c])),
     appendOnly: schema.appendOnly === true || raw.appendOnly === true,
+    ...(schema.rowShares ? { rowShares: { group: schema.rowShares.group, groupColumn: schema.rowShares.groupColumn } } : {}),
   };
 }
 
@@ -239,6 +259,8 @@ export function rowMatches(row: Row, table: TableDef, p: Predicate): boolean {
 export function normalizePredicate(p: Json, where: string): Predicate | null {
   if (p === null || p === undefined) return null;
   if (typeof p !== 'object') throw new DbError(`${where}: a row predicate must be an object.`, 'BAD_PREDICATE');
+  if (p.kind === 'ROW_SHARE') return { whereGroups: [], rowShare: { keys: [] } };
+  if (p.kind !== undefined) throw new DbError(`${where}: row predicate kind "${String(p.kind)}" isn't one a project can use.`, 'BAD_PREDICATE');
   if (p.whereGroups) return p.whereGroups.length ? (p as Predicate) : null;
   if (p.column === undefined) throw new DbError(`${where}: a row predicate needs column and equals (or whereGroups).`, 'BAD_PREDICATE');
   const condition: Condition = p.equals !== undefined ? { columnName: p.column, operator: 'EQUALS', value: p.equals } : { columnName: p.column, operator: String(p.operator ?? 'EQUALS'), value: p.value };
@@ -259,6 +281,11 @@ const PLACEHOLDERS: Record<string, (i: Identity) => unknown> = {
 
 /** Binds a predicate to an identity. One value it can't bind makes the whole predicate admit nothing. */
 export function bindPredicate(p: Predicate, identity: Identity): Predicate | null {
+  if (p.rowShare) {
+    // Only a person holds shares: their own key, each of their teams, and the company.
+    if (identity.kind !== 'USER' || identity.isAppUser || !identity.id) return null;
+    return { ...p, rowShare: { keys: shareKeysOf(identity) } };
+  }
   let unbound = false;
   const bind = (v: unknown): unknown => {
     if (Array.isArray(v)) return v.flatMap((x) => bind(x) as unknown);
@@ -277,6 +304,11 @@ export function bindPredicate(p: Predicate, identity: Identity): Predicate | nul
   return unbound ? null : { ...p, whereGroups };
 }
 
+/** The share keys of a person: `U:<id>`, `T:<team>` for each team, and `C:company`. */
+export function shareKeysOf(identity: Identity): string[] {
+  return [`U:${identity.id}`, ...identity.teams.map((t) => `T:${t}`), 'C:company'];
+}
+
 /** Resolves what `identity` may do on a table from its roles' policies. */
 export function resolveAccess(identity: Identity, policies: TablePolicy[]): Access {
   const open: Access = { exempt: false, denyAll: false, rows: null, columns: new Map(), preImage: [], postImage: [], checked: false };
@@ -286,6 +318,7 @@ export function resolveAccess(identity: Identity, policies: TablePolicy[]): Acce
   if (!policies.length) return open;
 
   const access: Access = { ...open, rows: [] };
+  if (identity.kind === 'USER' && !identity.isAppUser && identity.id) access.writerKey = `U:${identity.id}`;
   let everyRow = false;
   for (const policy of policies) {
     if (policy.rowPredicate === null) {
@@ -298,7 +331,7 @@ export function resolveAccess(identity: Identity, policies: TablePolicy[]): Acce
   if (everyRow) access.rows = null;
   else if (!access.rows!.length) access.denyAll = true;
 
-  const rank = (v: string): number => ['VISIBLE', 'MASKED', 'HIDDEN'].indexOf(v);
+  const rank = (v: string | undefined): number => (v === undefined ? 0.5 : ['VISIBLE', 'MASKED', 'HIDDEN'].indexOf(v));
   for (const policy of policies) {
     for (const rule of policy.columnRules) {
       const prior = access.columns.get(rule.columnName);
@@ -322,6 +355,8 @@ export function resolveAccess(identity: Identity, policies: TablePolicy[]): Acce
     }
     if (policy.writeCheck !== 'NONE') access.checked = true;
     const bound = bindPredicate(stored, identity);
+    // Changing a shared row takes an EDITOR share.
+    if (bound?.rowShare) bound.rowShare = { ...bound.rowShare, write: true };
     if (bound) (policy.writeCheck === 'NONE' ? access.preImage : access.postImage).push(bound);
   }
   if (admitsAll) access.checked = false;
@@ -340,6 +375,8 @@ function copyRow(r: Row): Row {
 
 export class Store {
   readonly tables = new Map<string, TableDef>();
+  /** Row shares (row-sharing tables). */
+  shares: RowShare[] = [];
   private data = new Map<string, Row[]>();
   private nextId = 1;
 
@@ -355,15 +392,50 @@ export class Store {
   }
 
   /** Every table's rows, deep-copied, with the id counter, so a test can go back to this point. */
-  dump(): { rows: Record<string, Row[]>; nextId: number } {
+  dump(): { rows: Record<string, Row[]>; nextId: number; shares: RowShare[] } {
     const rows: Record<string, Row[]> = {};
     for (const [k, list] of this.data) rows[k] = list.map(copyRow);
-    return { rows, nextId: this.nextId };
+    return { rows, nextId: this.nextId, shares: this.shares.map((x) => ({ ...x })) };
   }
 
-  restore(state: { rows: Record<string, Row[]>; nextId: number }): void {
+  restore(state: { rows: Record<string, Row[]>; nextId: number; shares?: RowShare[] }): void {
     for (const k of this.data.keys()) this.data.set(k, (state.rows[k] ?? []).map(copyRow));
     this.nextId = state.nextId;
+    this.shares = (state.shares ?? []).map((x) => ({ ...x }));
+  }
+
+  /** A row is in an access predicate's scope: its where-groups match, or (ROW_SHARE) it is shared with the caller. */
+  inScope(row: Row, table: TableDef, p: Predicate): boolean {
+    if (!p.rowShare) return rowMatches(row, table, p);
+    const { keys, write } = p.rowShare;
+    const groupKey = this.groupKeyOf(table, row);
+    return this.shares.some((s) => keys.includes(s.principalKey) && (!write || s.role === 'EDITOR')
+      && ((s.kind === 'ROW' && s.table === table.logicalId && same(s.rowId, row.id))
+        || (s.kind === 'GROUP' && groupKey !== null && s.group === table.rowShares?.group && s.key === groupKey)));
+  }
+
+  /** The row's share-group key, or null when the table has no share group or the row has no key. */
+  groupKeyOf(table: TableDef, row: Row): string | null {
+    const column = table.rowShares?.group ? table.rowShares.groupColumn : undefined;
+    const value = column ? row.values[column] : null;
+    return value === null || value === undefined || value === '' ? null : String(value);
+  }
+
+  /**
+   * Shares a new row of a row-sharing table with its writer, as the platform does: a new share group is claimed (EDITOR on
+   * the group), a row with no group key is shared on its own, and a group that has shares, or rows, is never claimed.
+   */
+  private shareWithWriter(table: TableDef, row: Row, access: Access): void {
+    if (!table.rowShares || !access.writerKey) return;
+    const key = this.groupKeyOf(table, row);
+    if (key === null) {
+      this.shares.push({ id: `rs_${this.shares.length + 1}`, kind: 'ROW', table: table.logicalId, rowId: row.id, principalKey: access.writerKey, role: 'EDITOR' });
+      return;
+    }
+    const group = table.rowShares.group!;
+    if (this.shares.some((s) => s.kind === 'GROUP' && s.group === group && s.key === key)) return;
+    if (this.rows(table).some((r) => r !== row && this.groupKeyOf(table, r) === key)) return;
+    this.shares.push({ id: `rs_${this.shares.length + 1}`, kind: 'GROUP', group, key, principalKey: access.writerKey, role: 'EDITOR' });
   }
 
   /** Builds a row: defaults, types and required columns, as an insert does. */
@@ -395,7 +467,7 @@ export class Store {
   scope(table: TableDef, access: Access): Row[] {
     if (access.denyAll) return [];
     const rows = this.rows(table);
-    return access.rows === null ? rows : rows.filter((r) => access.rows!.some((p) => rowMatches(r, table, p)));
+    return access.rows === null ? rows : rows.filter((r) => access.rows!.some((p) => this.inScope(r, table, p)));
   }
 
   /** What a row looks like to this identity: hidden columns gone, masked ones transformed. */
@@ -404,7 +476,7 @@ export class Store {
     for (const col of table.columns) {
       const value = row.values[col.name];
       const rule = access.columns.get(col.name);
-      if (access.exempt || (!rule && !col.masked) || rule?.visibility === 'VISIBLE') {
+      if (access.exempt || (!rule?.visibility && !col.masked) || rule?.visibility === 'VISIBLE') {
         out[col.name] = toCell(col, value);
         continue;
       }
@@ -502,8 +574,11 @@ export class Store {
     if (violations.length) throw new DbError(violations.join('; '), 'COLUMN_NOT_WRITABLE');
     const before = this.nextId;
     const row = this.build(table, plain);
-    if (!access.exempt && (access.denyAll || (access.rows !== null && !access.rows.some((p) => rowMatches(row, table, p))))) {
+    const sharesBefore = this.shares.length;
+    this.shareWithWriter(table, row, access);
+    if (!access.exempt && (access.denyAll || (access.rows !== null && !access.rows.some((p) => this.inScope(row, table, p))))) {
       this.nextId = before;
+      this.shares.length = sharesBefore;
       throw new DbError(INSERT_OUT_OF_SCOPE, 'ROW_OUT_OF_SCOPE');
     }
     this.rows(table).push(row);
@@ -527,7 +602,7 @@ export class Store {
     }
     const next: Row = { ...row, values, updatedAt: this.now() };
     if (!access.exempt && access.checked) {
-      const ok = access.preImage.some((p) => rowMatches(row, table, p)) || access.postImage.some((p) => rowMatches(next, table, p));
+      const ok = access.preImage.some((p) => this.inScope(row, table, p)) || access.postImage.some((p) => this.inScope(next, table, p));
       if (!ok) throw new DbError(UPDATE_OUT_OF_SCOPE, 'ROW_OUT_OF_SCOPE');
     }
     const oldRow = { ...row };

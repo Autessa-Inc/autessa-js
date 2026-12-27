@@ -10,6 +10,7 @@ import { keyHintFor } from './keys';
 import { env, randomUUID, sleep as defaultSleep } from './runtime';
 import { VERSION } from './version';
 import { Paginator, type PaginationStyle } from './pagination';
+import { bodyBytes, RequestSigningKey, resolveRequestSigningKey } from './requestSigning';
 
 export const DEFAULT_BASE_URL = 'https://api.autessa.com';
 export const DEFAULT_TIMEOUT_MS = 30_000;
@@ -39,6 +40,13 @@ export interface AutessaClientOptions {
    * `Authorization` or the headers the client sets for each request, such as `Content-Type`.
    */
   headers?: Record<string, string>;
+  /**
+   * Signs every request with this `sig-b1` key (RFC 9421, Autessa Identity "Request signatures"): the key's JSON
+   * text, the path of a file holding it, or a `RequestSigningKey`. Defaults to env `AUTESSA_REQUEST_SIGNING_KEY`.
+   * Unset, requests are sent exactly as before. Register the key's public key for your API key first
+   * (`autessa api-keys signing-key`); once registered, Autessa expects every request with that key to be signed.
+   */
+  requestSigningKey?: RequestSigningKey | string;
   /** A custom fetch (for tests, proxies, or runtimes without a global fetch). */
   fetch?: typeof fetch;
   /** Replaces the wait between retries. Mostly useful in tests. */
@@ -118,6 +126,7 @@ export class AutessaClient {
   private readonly maxDelayMs: number;
   private readonly extraHeaders: Record<string, string>;
   private readonly fetchImpl: typeof fetch | undefined;
+  private readonly signingKey: Promise<RequestSigningKey> | undefined;
   private readonly sleepImpl: (ms: number, signal?: AbortSignal) => Promise<void>;
 
   constructor(options: AutessaClientOptions = {}) {
@@ -130,6 +139,9 @@ export class AutessaClient {
     this.feature = options.feature;
     this.extraHeaders = resolveExtraHeaders(options.headers);
     this.fetchImpl = options.fetch;
+    this.signingKey = resolveRequestSigningKey(options.requestSigningKey);
+    // A bad key is reported by the first request; don't let it surface as an unhandled rejection before then.
+    this.signingKey?.catch(() => undefined);
     this.sleepImpl = options.sleep ? (ms) => options.sleep!(ms) : defaultSleep;
   }
 
@@ -205,6 +217,25 @@ export class AutessaClient {
         headers['Idempotency-Key'] = opts.idempotencyKey ?? (await randomUUID());
       }
     }
+    let signer: RequestSigningKey | undefined;
+    if (this.signingKey) {
+      try {
+        signer = await this.signingKey;
+      } catch (err) {
+        throw new AutessaError({
+          status: 0,
+          code: 'invalid_signing_key',
+          message: `The request signing key could not be loaded: ${(err as Error)?.message ?? String(err)}`,
+        });
+      }
+      // Signing covers the exact bytes sent, so send those bytes (with the type fetch would have given them).
+      const { bytes, contentType } = await bodyBytes(body);
+      if (body !== undefined) body = bytes as BodyInit;
+      if (contentType && !Object.keys(headers).some((h) => h.toLowerCase() === 'content-type')) {
+        headers['Content-Type'] = contentType;
+      }
+    }
+    const sentBytes = signer ? ((body as Uint8Array | undefined) ?? new Uint8Array(0)) : undefined;
     const retrySafe =
       method === 'GET' ||
       method === 'PUT' ||
@@ -224,9 +255,24 @@ export class AutessaClient {
         controller.abort();
       }, timeoutMs);
 
+      // A fresh signature (nonce, created) on every attempt: the server refuses a reused nonce.
+      let sendHeaders = headers;
+      if (signer) {
+        try {
+          sendHeaders = mergeHeaders(headers, await signer.signRequest({ method, url, body: sentBytes! }));
+        } catch (err) {
+          clearTimeout(timer);
+          opts.signal?.removeEventListener('abort', onAbort);
+          throw new AutessaError({
+            status: 0,
+            code: 'signing_failed',
+            message: `Could not sign the request: ${(err as Error)?.message ?? String(err)}`,
+          });
+        }
+      }
       let res: Response;
       try {
-        res = await fetchFn(url, { method, headers, body: body ?? null, signal: controller.signal });
+        res = await fetchFn(url, { method, headers: sendHeaders, body: body ?? null, signal: controller.signal });
       } catch (err) {
         clearTimeout(timer);
         opts.signal?.removeEventListener('abort', onAbort);

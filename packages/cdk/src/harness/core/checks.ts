@@ -52,7 +52,7 @@ const LITERAL_TOOL = /\btools\.invokeById\(\s*(['"])(?!\{\{)([^'"]+)\1/g;
 const METRIC_CALL = /\bmetrics\.(?:count|gauge)\(\s*(['"])([A-Za-z][A-Za-z0-9_]*)\1/g;
 /** Columns every table has, which an index may name. */
 const BUILT_IN_COLUMNS = ['id', 'created_at', 'updated_at'];
-const LEVELS = ['VIEW', 'READ', 'USE', 'WRITE', 'EDIT', 'PUBLISH', 'ADMIN'];
+const LEVELS = ['VIEW', 'READ', 'USE', 'WRITE', 'EDIT', 'PUBLISH', 'ADMIN', 'REVEAL'];
 const TEXT_TYPES = ['SHORT_TEXT', 'LONG_TEXT', 'ULTRA_LONG_TEXT'];
 /** Fields that name another resource by its logicalId. */
 const REFERENCE_FIELDS: Record<string, string[]> = {
@@ -339,8 +339,21 @@ export function checkManifest(input: CheckInput): CheckResult {
     }
     const types = new Map((columnsOf.get(table) ?? []).map((col) => [String(col.columnName ?? col.name), String(col.columnType ?? col.type)]));
     if (types.get(String(c.key)) !== 'SHORT_TEXT') error('BAD_CONTENT', `${where}: key "${String(c.key)}" must be a SHORT_TEXT column of "${table}".`);
-    const used = new Set<string>([...Object.keys(c.columns ?? {}), ...(c.rows ?? []).flatMap((row: Json) => Object.keys(row))]);
+    const laterOk = c.whenAddedLater === undefined || (c.whenAddedLater !== null && typeof c.whenAddedLater === 'object' && !Array.isArray(c.whenAddedLater));
+    const laterKeys = laterOk ? Object.keys(c.whenAddedLater ?? {}) : [];
+    const shipped = new Set<string>((c.rows ?? []).flatMap((row: Json) => Object.keys(row)));
+    const used = new Set<string>([...Object.keys(c.columns ?? {}), ...shipped, ...laterKeys]);
     for (const name of used) if (!types.has(name)) error('BAD_COLUMN', `${where}: column "${name}" is not on table "${table}".`);
+    const masked = new Set((columnsOf.get(table) ?? []).filter((col) => col.masked === true).map((col) => String(col.columnName ?? col.name)));
+    for (const name of [...shipped, ...laterKeys]) {
+      if (masked.has(name)) error('BAD_CONTENT', `${where}: "${name}" is masked, and shipped content isn't secret.`);
+    }
+    if (!laterOk) error('BAD_CONTENT', `${where}: whenAddedLater is an object, column to value.`);
+    for (const name of laterKeys) {
+      const policy = String(c.columns?.[name] ?? c.policy ?? 'OFFER');
+      if (name === String(c.key)) error('BAD_CONTENT', `${where}: whenAddedLater can't set the key column "${name}"; it never changes.`);
+      else if (shipped.has(name) && policy !== 'ADD') error('BAD_CONTENT', `${where}: whenAddedLater sets "${name}", whose policy is ${policy}. A column the rows also have takes policy ADD.`);
+    }
     const keys = (c.rows ?? []).map((row: Json) => String(row[c.key] ?? '').trim());
     if (keys.includes('')) error('BAD_CONTENT', `${where}: every row needs "${String(c.key)}".`);
     const twice = keys.find((k: string, i: number) => k && keys.indexOf(k) !== i);
@@ -427,9 +440,12 @@ export function checkManifest(input: CheckInput): CheckResult {
   for (const g of p.grants ?? []) {
     const kind = kindOf.get(String(g.resource));
     if (!kind || kind === 'roles' || kind === 'teams') error('BAD_REFERENCE', `A grant names "${String(g.resource)}", which is not a project resource.`);
-    else if (kind === 'workQueues') error('BAD_GRANT', `A grant names work queue "${String(g.resource)}". Work queues have no sharing: anyone in the company may add work to one, and each item runs as the person who added it, so grant USE on the tools its items run instead.`);
-    else if (['types', 'secretRefs', 'phoneNumbers', 'appKeys', 'content', 'upgradeSteps', 'liveCounts', 'changeLogs', 'bucketFeeds', 'checks', 'uploadTables', 'notifyTargets', 'metrics', 'alarms'].includes(kind)) error('BAD_GRANT', `A grant names "${String(g.resource)}" (${kind}); share types, secrets, phone numbers and keys in Autessa, not through project grants.`);
-    if (!LEVELS.includes(String(g.level).toUpperCase())) error('BAD_GRANT', `Unknown level "${String(g.level)}": use VIEW, USE, EDIT or ADMIN.`);
+    else if (['content', 'upgradeSteps', 'liveCounts', 'changeLogs', 'bucketFeeds', 'checks', 'uploadTables', 'notifyTargets', 'metrics', 'alarms'].includes(kind)) error('BAD_GRANT', `A grant names "${String(g.resource)}" (${kind}), which has no sharing. Grants can name types, secretRefs, appKeys, phoneNumbers and workQueues among the project's other resources.`);
+    const level = String(g.level).toUpperCase();
+    if (!LEVELS.includes(level)) error('BAD_GRANT', `Unknown level "${String(g.level)}": use VIEW, USE, EDIT or ADMIN, or REVEAL on a secretRef.`);
+    else if (kind === 'secretRefs' && !['VIEW', 'READ', 'USE', 'WRITE', 'REVEAL'].includes(level)) error('BAD_GRANT', `Grant on "${String(g.resource)}": Secrets are shared for use: give USE, or REVEAL on a secret marked revealable. Manage a secret in Autessa.`);
+    else if (kind === 'appKeys' && !['VIEW', 'READ', 'USE', 'WRITE'].includes(level)) error('BAD_GRANT', `Grant on "${String(g.resource)}": App keys are use-only: give USE. Nobody can view, rotate or widen a key through a grant.`);
+    else if (kind !== 'secretRefs' && kind !== 'appKeys' && level === 'REVEAL') error('BAD_GRANT', `Grant on "${String(g.resource)}": REVEAL is only for secretRefs.`);
   }
   for (const k of p.apiKeyScopes ?? []) {
     for (const ref of k.resources ?? []) {

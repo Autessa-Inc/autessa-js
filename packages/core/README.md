@@ -54,6 +54,27 @@ export AUTESSA_EXTRA_HEADERS='{"X-Example": "value"}'
 
 or in code: `new AutessaClient({ headers: { 'X-Example': 'value' } })`. For the same header, the option wins. Extra headers can't replace your key or the headers the client sets for each request. A malformed one throws an `AutessaError` with code `invalid_headers`, which names the header and never its value.
 
+## Signed requests (optional)
+
+An API key sent on its own works like a password: anyone who sees it can use it. With a request signing key, the client also signs every request (RFC 9421 HTTP Message Signatures, with both an ECDSA P-256 and a post-quantum ML-DSA-44 signature), so a copied key alone is not enough, and a request changed on the way is refused.
+
+1. Make a key and keep its file private, like a password:
+
+   ```ts
+   import { writeFileSync } from 'node:fs';
+   import { generateRequestSigningKey } from '@autessa/core';
+
+   const key = await generateRequestSigningKey();
+   writeFileSync('autessa-signing-key.json', key.toJson(), { mode: 0o600 });
+   console.log(key.label(), key.publicKeyBase64());
+   ```
+
+2. Register its public key for your API key, as the key's owner: `autessa api-keys signing-key --api-key-id <apiKeyId> --public-key <base64>`. The CLI can also make the key file: `autessa signing-key generate --out <file>` writes it and prints the public key to register.
+
+3. Give the client the key: `new AutessaClient({ requestSigningKey: 'autessa-signing-key.json' })`, or set `AUTESSA_REQUEST_SIGNING_KEY` to the file's path or its JSON. Every package built on the client then signs.
+
+Each request then carries `Content-Digest`, `Autessa-Session`, `Signature-Input` and `Signature` headers; every attempt, retries included, is signed afresh. Without a signing key nothing changes, and unsigned API keys keep working. Once a key has a registered signing key, every request with it should be signed: Autessa logs the ones that aren't while this rolls out, and will refuse them after notice. Signing needs Node 20.19 or later (or a current browser, Deno or Bun); the crypto packages load only when a key is set. A key that can't be read fails the first request with code `invalid_signing_key`, before anything is sent.
+
 ## Check a webhook
 
 Autessa signs webhooks with `X-Autessa-Signature: sha256=<hex>` over `"<timestamp>.<raw body>"`, and sends the timestamp in `X-Autessa-Timestamp`. Verify the raw body, before you parse the JSON:

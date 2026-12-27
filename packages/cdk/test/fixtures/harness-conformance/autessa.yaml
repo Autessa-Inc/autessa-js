@@ -2,6 +2,8 @@ metadata: { name: harness-conformance }
 resources:
   secretRefs:
     - { logicalId: CarrierToken, name: carrier-token }
+  workQueues:
+    - { logicalId: Intake, name: intake }
   tables:
     - logicalId: Orders
       schema:
@@ -52,3 +54,5 @@ permissions:
   teams:
     - { logicalId: Leads, name: "Support: Leads", managedBy: Leads }
     - { logicalId: Agents, name: "Support: Agents", managedBy: Leads, directory: { members: { departments: [Support] } } }
+  grants:
+    - { resource: Intake, principal: { type: TEAM, name: "Support: Agents" }, level: USE }

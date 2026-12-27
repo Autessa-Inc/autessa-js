@@ -1,6 +1,6 @@
 {
   "name": "@autessa/core",
-  "version": "0.4.0",
+  "version": "0.4.1",
   "description": "Autessa client core: auth, retries, typed errors, pagination, webhook verification and generated API models.",
   "license": "Apache-2.0",
   "author": "Autessa, Inc.",
@@ -20,6 +20,11 @@
     "./package.json": "./package.json"
   },
   "files": ["dist", "README.md", "LICENSE"],
+  "dependencies": {
+    "@noble/curves": "2.5.2",
+    "@noble/hashes": "2.5.1",
+    "@noble/post-quantum": "0.8.1"
+  },
   "engines": { "node": ">=18" },
   "scripts": {
     "prepack": "npm run build",

@@ -2,7 +2,7 @@
  * The fake Autessa a project's tools run against. No Node APIs here: everything a host must supply
  * comes through `HostApi`, so the same code runs in each CDK's locked-down local sandbox (TypeScript, Python and Java).
  */
-import { DbError, Store, cellValue, normalizePredicate, resolveAccess, tableDefOf, type Access, type ColumnRule, type Identity, type Json, type Predicate, type Row, type TableDef, type TablePolicy } from './db';
+import { DbError, Store, cellValue, normalizePredicate, resolveAccess, shareKeysOf, tableDefOf, type Access, type RowShare, type ColumnRule, type Identity, type Json, type Predicate, type Row, type TableDef, type TablePolicy } from './db';
 import { PRELUDE, wrapScript } from './prelude';
 import { isSdkMethod, sdkStubProblem, unknownSdkMessage } from './sdk-names';
 import { AgentRunner, type AgentStartOptions, type AgentStep, type ModelMode, type ModelTurnAnswer, type ModelTurnRequest } from './agent';
@@ -451,7 +451,8 @@ export class Backend {
     }
     const rule = (c: Json): ColumnRule => ({
       columnName: String(c.columnName),
-      visibility: (c.visibility ?? 'VISIBLE') as ColumnRule['visibility'],
+      // No visibility: plain columns read as they are, masked ones stay masked (as on the platform).
+      ...(c.visibility ? { visibility: String(c.visibility).toUpperCase() as NonNullable<ColumnRule['visibility']> } : {}),
       ...(c.maskStrategy ? { maskStrategy: String(c.maskStrategy) } : {}),
       writable: c.writable !== false,
     });
@@ -492,7 +493,7 @@ export class Backend {
         list.set(table, {
           table,
           rowPredicate: null,
-          columnRules: write ? [] : t.columns.map((c) => ({ columnName: c.name, visibility: 'VISIBLE', writable: false })),
+          columnRules: write ? [] : t.columns.map((c) => ({ columnName: c.name, writable: false })),
           writeCheck: 'NONE',
           writePredicate: null,
         });
@@ -1223,7 +1224,7 @@ export class Backend {
       if (i.isAppUser || !i.email) return { ok: false, errorCode: 'SDK_IDENTITY_UNAVAILABLE', errors: ['This run has no signed-in member.'] };
       return { ok: true, status: 200, data: { user: { id: i.id, email: i.email }, roles: i.companyRoles } };
     }
-    const data = this.sdkTable(f, path, body);
+    const data = this.sdkTable(f, path, body) ?? this.sdkShares(f, path, body);
     if (data !== undefined) return data;
     const bank = /^poweruser\.((?:connectors\.bank|payments\.transfers)\..+)$/.exec(path);
     if (bank) {
@@ -1233,6 +1234,81 @@ export class Backend {
     if (this.lenient) return { ok: true, status: 200, data: {} };
     this.missing(`sdk: ${path}`);
     return { ok: false, errors: [`No stub for autessa.${path}. Add one with stubs.sdk.`] };
+  }
+
+  /**
+   * `autessa.autessadb.shares.*` against the in-memory shares, with the platform's rules: table admins (here, the owner),
+   * people whose role sees every row and editors of the rows may share; anyone may drop their own share; the last editor
+   * stays.
+   */
+  private sdkShares(f: Frame, path: string, body: Json): Json | undefined {
+    const m = /^autessadb\.shares\.(share|list|unshare)$/.exec(path);
+    if (!m) return undefined;
+    const t = this.tableById(body?.tableId);
+    if (!t) return { ok: false, status: 404, errors: [`No table with id ${String(body?.tableId)}.`] };
+    if (!t.rowShares) return { ok: false, status: 400, errors: ["Row sharing isn't turned on for this table."] };
+    const i = f.identity;
+    const access = this.accessFor(i, t);
+    const keys = i.kind === 'USER' && !i.isAppUser && i.id ? shareKeysOf(i) : [];
+    if (!access.exempt && !keys.length) return { ok: false, status: 403, errors: ['Only a person at the company can share rows.'] };
+    const store = this.store;
+    const live = (s: RowShare): boolean => (s.kind === 'GROUP' ? s.group === t.rowShares!.group : s.table === t.logicalId);
+    let target: { kind: 'ROW' | 'GROUP'; rowId?: unknown; key?: string };
+    if (m[1] === 'unshare') {
+      const share = store.shares.find((x) => x.id === String(body?.shareId) && live(x));
+      if (!share) return { ok: false, status: 404, errors: ["Not found, or you don't have access to it."] };
+      target = share.kind === 'GROUP' ? { kind: 'GROUP', key: share.key } : { kind: 'ROW', rowId: share.rowId };
+    } else if ((body?.rowId === undefined || body?.rowId === null) === !body?.groupKey) {
+      return { ok: false, status: 400, errors: ['Name either one row (rowId) or one share group (groupKey).'] };
+    } else {
+      target = body.groupKey ? { kind: 'GROUP', key: String(body.groupKey) } : { kind: 'ROW', rowId: body.rowId };
+    }
+    const of = (x: { kind: string; rowId?: unknown; key?: string }): RowShare[] => store.shares.filter((s) => s.kind === x.kind && live(s)
+      && (x.kind === 'GROUP' ? s.key === x.key : String(s.rowId) === String(x.rowId)));
+    const shares = of(target);
+    const holds = shares.some((s) => keys.includes(s.principalKey));
+    const rowKey = target.kind === 'ROW' ? store.groupKeyOf(t, store.rows(t).find((r) => String(r.id) === String(target.rowId)) ?? { id: 0, createdAt: '', updatedAt: '', values: {} }) : null;
+    const editor = (list: RowShare[]): boolean => list.some((s) => s.role === 'EDITOR' && keys.includes(s.principalKey));
+    const manager = access.exempt || (access.rows === null && !access.denyAll && i.roles.some((r) => this.policies.get(r)?.has(t.logicalId)))
+      || editor(shares) || (rowKey !== null && editor(of({ kind: 'GROUP', key: rowKey })));
+    const view = (s: RowShare): Json => ({ id: s.id, targetKind: s.kind, rowId: s.rowId, shareGroup: s.group, groupKey: s.key,
+      principalType: s.principalKey.startsWith('T:') ? 'TEAM' : s.principalKey.startsWith('C:') ? 'COMPANY' : 'USER',
+      principalKey: s.principalKey, role: s.role });
+    const lastEditor = (s: RowShare): boolean => s.role === 'EDITOR' && !shares.some((x) => x !== s && x.role === 'EDITOR');
+    if (m[1] === 'list') {
+      if (!manager && !holds) return { ok: false, status: 404, errors: ["Not found, or you don't have access to it."] };
+      return { ok: true, status: 200, data: { shares: shares.map(view) } };
+    }
+    if (m[1] === 'unshare') {
+      const share = store.shares.find((x) => x.id === String(body.shareId))!;
+      if (!manager && !keys.includes(share.principalKey)) return { ok: false, status: 404, errors: ["Not found, or you don't have access to it."] };
+      if (lastEditor(share)) return { ok: false, status: 409, errors: ["This is the last editor of the shared rows, so it can't be removed. Make someone else an editor first."] };
+      store.shares = store.shares.filter((x) => x !== share);
+      return { ok: true, status: 200, data: { shares: [] } };
+    }
+    if (!manager) {
+      return holds ? { ok: false, status: 403, errors: ['Only an editor of these rows can share them.'] } : { ok: false, status: 404, errors: ["Not found, or you don't have access to it."] };
+    }
+    const role = String(body.role ?? 'VIEWER').toUpperCase();
+    if (role !== 'VIEWER' && role !== 'EDITOR') return { ok: false, status: 400, errors: ['role must be VIEWER or EDITOR'] };
+    const saved: RowShare[] = [];
+    for (const p of (body.principals ?? []) as Json[]) {
+      const type = String(p?.type ?? '').toUpperCase();
+      const key = type === 'TEAM' ? `T:${String(p.teamName ?? p.teamId)}` : type === 'COMPANY' ? 'C:company' : type === 'USER' ? `U:${String(p.userId ?? p.email)}` : null;
+      if (!key) return { ok: false, status: 400, errors: ['principal type must be USER, TEAM or COMPANY'] };
+      const existing = shares.find((s) => s.principalKey === key);
+      if (existing) {
+        if (role !== 'EDITOR' && lastEditor(existing)) return { ok: false, status: 409, errors: ["This is the last editor of the shared rows, so it can't become a viewer. Make someone else an editor first."] };
+        existing.role = role as RowShare['role'];
+        saved.push(existing);
+        continue;
+      }
+      const share: RowShare = { id: `rs_${store.shares.length + 1}`, kind: target.kind, principalKey: key, role: role as RowShare['role'],
+        ...(target.kind === 'GROUP' ? { group: t.rowShares.group, key: target.key } : { table: t.logicalId, rowId: target.rowId }) };
+      store.shares.push(share);
+      saved.push(share);
+    }
+    return { ok: true, status: 200, data: { shares: saved.map(view) } };
   }
 
   /** The `autessa.autessadb.query.*` row calls run against the in-memory tables. */

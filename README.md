@@ -1203,7 +1203,8 @@ if (!orderId) {
 
 | Operation | What it does | Method |
 |---|---|---|
-| Make a client | Key, base URL, timeout, retries | `new AutessaClient({ apiKey?, baseUrl?, timeoutMs?, maxAttempts?, retry?: { baseDelayMs?, maxDelayMs? }, headers?, fetch? })` |
+| Make a client | Key, base URL, timeout, retries | `new AutessaClient({ apiKey?, baseUrl?, timeoutMs?, maxAttempts?, retry?: { baseDelayMs?, maxDelayMs? }, headers?, requestSigningKey?, fetch? })` |
+| Sign requests | Optional: sign every request with a key registered for your API key | `generateRequestSigningKey()`, then `requestSigningKey` (or env `AUTESSA_REQUEST_SIGNING_KEY`): see the core package's README, "Signed requests" |
 | Call an endpoint | One request with retries | `client.request({ method, path, query?, body? or rawBody?, headers?, idempotencyKey?, resourceId?, signal?, timeoutMs?, responseType? })`, or `client.get`, `post`, `put`, `delete` |
 | Page through a list | Every item, across pages | `client.paginate(opts, style?)`: `cursor`, `bodyCursor`, `after` or `page`, detected for you |
 | Check a webhook | Signature and timestamp | `verifyWebhook(rawBody, signature, timestamp, secret, toleranceSec?)` returns `Promise<boolean>` |
@@ -1221,6 +1222,7 @@ if (!orderId) {
 - Table, Drive and agent calls need `?resourceId=` equal to the table or agent id. The client adds it from the body's `tableId` or `agentId`.
 - `idempotencyKey: false` sends a POST with no idempotency key; such a POST is not retried.
 - A `ToolError` means an agent tool ran but reported an error.
+- With `requestSigningKey` (or `AUTESSA_REQUEST_SIGNING_KEY`), every request is also signed (RFC 9421, ECDSA P-256 and ML-DSA-44) with a key registered for your API key; without it nothing changes.
 
 **A complete example.** A webhook endpoint (Express-style) and a raw list call:
 
@@ -1363,7 +1365,7 @@ Every resource is a **construct**: `new <Construct>(project, logicalId, props)`.
 | Construct | What it is | Main props |
 |---|---|---|
 | `AnalyticsTable` | An analytics table, for large volumes of events queried with SQL | `columns` (name, type such as `STRING`, `LONG`, `TIMESTAMPTZ`, `IP`, `STRUCT`, `ARRAY` or `MAP`, nullable, masked, comment, pii, unit, synonyms, sourceName), `partitionBy`, `sortBy`, `sqlName`, `rowLevelSecurity` |
-| `Table` | An AutessaDB table | `columns` (name, type such as `SHORT_TEXT` or `LONG_TEXT`, nullable, default, indexed, masked (setting it on an existing column seals its values in the background; a masked column can't be unmasked), sensitive, options, comment), `indexes`, `rowLevelSecurity`, `knowledgeBase`, `vectorize` (columns made searchable), `appendOnly`, `roleOnly` (nobody without a role sees its rows), `tags` |
+| `Table` | An AutessaDB table | `columns` (name, type such as `SHORT_TEXT` or `LONG_TEXT`, nullable, default, indexed, masked (setting it on an existing column seals its values in the background; a masked column can't be unmasked), sensitive, options, comment), `indexes`, `rowLevelSecurity`, `knowledgeBase`, `vectorize` (columns made searchable), `appendOnly`, `roleOnly` (nobody without a role sees its rows), `rowShares` (rows shared with people, teams or the company, one by one or by share group: `{ group, groupColumn }`; a role with `predicate: ROW_SHARED` sees only the rows shared with each person, and a new row is shared with whoever wrote it), `tags` |
 | `Type` | A shared AutessaScript type, kept in the company's script library | `source: 'types/x.as'` or an inline `script`, `name`, `description` |
 | `Tool` | An AutessaScript tool | `source: 'tools/x.as'`, `description`, `inputSchema` (its properties become the tool's arguments; `required` lists the ones the agent must pass), `outputSchema`, `secrets`, `authGate` |
 | Saved payment tools | Four small tools: save a payment method link, list, revoke, charge a saved method | `saveMethodLinkTool`, `listMethodsTool`, `revokeMethodTool`, `chargeSavedMethodTool`, each with `inputs` (optional arguments) and `fixed` (a value callers can't change, such as `connectorId`) |
@@ -1390,7 +1392,7 @@ Every resource is a **construct**: `new <Construct>(project, logicalId, props)`.
 | `NotifyTarget` | A named outbound webhook the project's scripts send to (`notify.send`), signed and retried until delivered. The company sets its https address in the tenant; a deploy never sets or reads it | `senderTools` (may send), `adminTools` (may set, clear and re-key the address, and send), `description` |
 | `Metric` | A number the project's scripts send with `metrics.count` or `metrics.gauge`, charted per company and project. Undeclared names aren't kept | `name` (default the logical id), `kind` (`COUNT` or `GAUGE`), `unit`, `dimensions` (up to 3), `description`. At most 50 |
 | `Alarm` | When a metric needs a person; its state shows on the Deployments page | `metric` (a `Metric`), `threshold`, `comparison` (`GT`, `GTE`, `LT`, `LTE`), `statistic` (`SUM` or `MAX`), `dimensions`, `periods` (default 1), `periodSeconds` (whole minutes, default 300; at most a day in all). At most 50 |
-| `Content` | Rows you ship into one of your tables, such as prompts or rules the tenant may edit | `table`, `key`, `source` (a JSON file) or `rows`, `policy` and per-column `columns`: `OFFER` (default), `UPDATE_UNLESS_EDITED`, `REPLACE` or `ADD`. A deploy never deletes a row or brings back a deleted one |
+| `Content` | Rows you ship into one of your tables, such as prompts or rules the tenant may edit | `table`, `key`, `source` (a JSON file) or `rows`, `policy` and per-column `columns`: `OFFER` (default), `UPDATE_UNLESS_EDITED`, `REPLACE` or `ADD`, and `whenAddedLater`: values written instead of the shipped ones when a deploy adds a row to a tenant that already has this content (a first deploy writes the shipped values; a column the rows also have takes policy `ADD`). A deploy never deletes a row or brings back a deleted one |
 | `SecretRef` | An existing Autessa Secret, by name only | `name`. Deploy checks it exists; it never creates one or reads a value |
 | `project.variable(name)` | A value that differs per stage | Gives `{{name}}`, usable inside any string |
 
@@ -1758,6 +1760,7 @@ npm run generate   # regenerate API types from openapi/autessa-openapi.json
 | **Phase** | The point of a turn a firewall check covers: `USER_INPUT`, `TOOL_CALL`, `TOOL_RESULT`, `FINAL_RESPONSE`, `VOICE`, `TOOL_DEFINITIONS`. |
 | **RAG** | Retrieval-augmented generation: find the right facts in your own data first, then give them to the model. Package `@autessa/rag`. |
 | **Row-level security** | Table rules that decide which rows each role sees or changes. |
+| **Row sharing** | A table's rows shared with people, teams or the whole company, as viewers or editors (`autessa.autessadb.shares`). A share group (such as every row of one request, in every table) is shared at once. A role with `ROW_SHARED` sees only what is shared with each person; a role without a row rule sees every row. |
 | **Safe reply** | The firewall policy's own reply to show instead of a blocked or challenged message (`safeReply`). |
 | **SecurePass** | Autessa's redaction of call recordings: removes card numbers, bank details, SSNs and health data from audio and transcript, with signed audit evidence. Package `@autessa/redact`. |
 | **Session id** | Your conversation id, signed, so checks that span calls line up and nobody can fake another conversation's. The SDK makes it for you. |

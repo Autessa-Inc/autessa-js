@@ -1,6 +1,7 @@
 import type { Change, PreviewResponse, DriftedPermission } from '@autessa/core';
 
-const LEVELS = ['NONE', 'VIEW', 'READ', 'USE', 'WRITE', 'EDIT', 'PUBLISH', 'ADMIN'];
+/** Narrowest first. REVEAL (a secret's value seen, not only used) ranks above the rest. */
+const LEVELS = ['NONE', 'VIEW', 'READ', 'USE', 'WRITE', 'EDIT', 'PUBLISH', 'ADMIN', 'REVEAL'];
 const OPS = ['READ', 'WRITE', 'DELETE'];
 
 function levelOf(x: unknown): number {
@@ -18,7 +19,7 @@ function listOf(x: unknown, key: string): string[] | undefined {
 
 /**
  * Whether a permission change gives anyone more access. Uses the server's `widens` flag
- * when present; otherwise compares levels (VIEW < USE < EDIT < ADMIN), added permissions,
+ * when present; otherwise compares levels (VIEW < USE < EDIT < ADMIN < REVEAL), added permissions,
  * operations and roles, and treats a brand-new grant as widening.
  */
 export function changeWidens(change: Change): boolean {

@@ -315,7 +315,27 @@ export interface TableProps {
    * no role sees every row. A deploy turns this on, never off.
    */
   roleOnly?: boolean;
+  /**
+   * Row sharing: rows can be shared with people, teams or the whole company (`autessa.autessadb.shares`). With `group` and
+   * `groupColumn`, the row whose `groupColumn` holds K is in share group (`group`, K): sharing the group shares every such
+   * row, in every table naming the same group, including rows added later. A new row is shared with whoever wrote it (a
+   * new group is claimed by its first writer). A role limits the table to the rows shared with each person with
+   * `predicate: ROW_SHARED`. Set when the table is created; a deploy can't change it later.
+   */
+  rowShares?: RowShareProps;
 }
+
+export interface RowShareProps {
+  /** The share group the rows belong to, such as `myapp:request`: 1-100 of a-z, 0-9, `_`, `-`, `.`, `:`. */
+  group?: string;
+  /** The indexed SHORT_TEXT column holding each row's group key (not masked). Set with `group`. */
+  groupColumn?: string;
+}
+
+/** The row predicate for "the rows shared with this person" (needs `rowShares` on the table). */
+export const ROW_SHARED: Record<string, unknown> = Object.freeze({ kind: 'ROW_SHARE' });
+
+const SHARE_GROUP_NAME = /^[a-z0-9][a-z0-9_.:-]{0,99}$/;
 
 export class Table extends Resource {
   readonly kind = 'Table' as const;
@@ -349,8 +369,28 @@ export class Table extends Resource {
         if (c.type !== 'INTEGER') throw new Error(`${where}: integerBits is for INTEGER columns.`);
       }
     }
+    if (props.rowShares) {
+      const { group, groupColumn } = props.rowShares;
+      if ((group === undefined) !== (groupColumn === undefined)) {
+        throw new Error(`Table ${logicalId}: rowShares needs both group and groupColumn, or neither.`);
+      }
+      if (group !== undefined && !SHARE_GROUP_NAME.test(group)) {
+        throw new Error(`Table ${logicalId}: rowShares group "${group}" must be 1-100 of a-z, 0-9, '_', '-', '.' or ':', starting with a letter or digit.`);
+      }
+      if (groupColumn !== undefined) {
+        const col = props.columns.find((c) => c.name === groupColumn);
+        if (!col) throw new Error(`Table ${logicalId}: rowShares groupColumn "${groupColumn}" is not a column.`);
+        if (col.type !== 'SHORT_TEXT') throw new Error(`Table ${logicalId}: rowShares groupColumn "${groupColumn}" must be SHORT_TEXT.`);
+        if (col.masked) throw new Error(`Table ${logicalId}: rowShares groupColumn "${groupColumn}" can't be masked: it holds the group's id.`);
+        // The share check finds a group's rows through this index, so it stays a lookup on a table of any size.
+        if (!col.indexed) throw new Error(`Table ${logicalId}: rowShares groupColumn "${groupColumn}" must be indexed.`);
+      }
+    }
     const builtIn = new Set(['id', 'created_at', 'updated_at']);
     for (const [id, p] of Object.entries(props.rowLevelSecurity ?? {})) {
+      if ((p.predicate as { kind?: unknown } | undefined)?.kind === 'ROW_SHARE' && !props.rowShares) {
+        throw new Error(`Table ${logicalId}: row-level security "${id}" uses ROW_SHARED, so the table needs rowShares.`);
+      }
       const writes = p.operations.some((o) => o === 'WRITE' || o === 'DELETE');
       if (p.writePredicate !== undefined && !writes) {
         throw new Error(`Table ${logicalId}: row-level security "${id}" has a writePredicate, so it needs WRITE or DELETE.`);
@@ -1307,6 +1347,12 @@ export interface ContentProps {
   source?: string;
   /** The rows, instead of `source`. */
   rows?: Array<Record<string, unknown>>;
+  /**
+   * Values written instead of the shipped ones when a deploy adds a row to a tenant that already has this content, such
+   * as `{ enabled: false, review_state: 'NEW' }` so a new rule arrives switched off. A first deploy writes the shipped
+   * values. A column the rows also have takes policy `ADD`; one only named here needs no policy.
+   */
+  whenAddedLater?: Record<string, unknown>;
 }
 
 /**
@@ -1328,9 +1374,28 @@ export class Content extends Resource {
       if (policy !== undefined && !CONTENT_POLICIES.includes(policy)) throw new Error(`Content ${logicalId}: "${policy}" is not a policy. Use ${CONTENT_POLICIES.join(', ')}.`);
     }
     if (props.columns && props.key in props.columns) throw new Error(`Content ${logicalId}: the key column "${props.key}" never changes, so it takes no policy.`);
+    contentWhenAddedLater(`Content ${logicalId}`, props);
   }
   override dependencies(): string[] {
     return [refId(this.props.table)!];
+  }
+}
+
+/**
+ * The checks a deploy makes on `whenAddedLater`: an object, not the key, and every column the rows also have takes policy
+ * ADD. Rows in a `source` file aren't read here; the deploy preview checks those.
+ */
+function contentWhenAddedLater(where: string, props: ContentProps): void {
+  const later = props.whenAddedLater;
+  if (later === undefined) return;
+  if (later === null || typeof later !== 'object' || Array.isArray(later)) throw new Error(`${where}: whenAddedLater is an object, column to value.`);
+  const shipped = new Set((props.rows ?? []).flatMap((r) => Object.keys(r)));
+  for (const column of Object.keys(later)) {
+    if (column === props.key) throw new Error(`${where}: whenAddedLater can't set the key column "${props.key}"; it never changes.`);
+    const policy = props.columns?.[column] ?? props.policy ?? 'OFFER';
+    if (shipped.has(column) && policy !== 'ADD') {
+      throw new Error(`${where}: whenAddedLater sets "${column}", whose policy is ${policy}. A column the rows also have takes policy ADD.`);
+    }
   }
 }
 
@@ -1878,6 +1943,11 @@ export class Team extends Resource {
   }
 }
 
+/**
+ * `VIEW`, `USE`, `EDIT` or `ADMIN` (`READ`, `WRITE` and `PUBLISH` are the same three). A grant on a `SecretRef` or
+ * `AppKey` is use-only: `VIEW` or `USE` give Use; a `SecretRef` may also be given `REVEAL` (only on a secret marked
+ * revealable). `REVEAL` is refused on every other kind.
+ */
 export type GrantLevel = ManifestV2_level;
 
 /**

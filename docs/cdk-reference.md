@@ -331,7 +331,7 @@ Every construct takes `(project, logicalId, props)`. The `logicalId` must be uni
 | `App` | `dir`, `description`, `entry`, `outDir`, `publish` (`false` only pushes the files), `deleteMissingFiles` (`false` keeps files no longer in the folder), `customDomain`, `auth` (see [App settings](#app-settings-and-role-permissions)). The folder's source is pushed and published like `autessa app push`, and Autessa builds it on publish (`node_modules`, `dist` and `src/autessa` stay out). For a plain static site, set `outDir`: the app is built here with `npm run build` and that folder is uploaded as it is. Leave `customDomain` or `auth` out to keep the app's settings in Autessa as they are. `grants` sets what its visitors may reach (see [App grants](#app-grants)); `capabilities` declares what its code does for its users (see [App capabilities](#app-capabilities)); `tools`, `agents` and `tables` only order the deploy |
 | `PhoneNumber` | An existing `number` (E.164, `+12065550100`) or a `requirement { country, areaCode, capabilities }`; `routing: { agent } or { externalAgent: { url, mode, authSecret or authSecretName, voice, greeting, firewall, redactAfterCall } }`; `voice`, `greeting`. Deploy binds a matching company number. It buys one only when the stage sets `allowPhonePurchase: true` and deploy runs with `--allow-purchase`, and it never releases a number |
 | `FirewallPolicy` | `policy` (the agent firewall setting: mode, failMode, sections, rules). Applied to each agent that names it as `firewallPolicy` |
-| `Role`, `Grant`, `ApiKeyScope` | Permissions. A role's `permissions` are `<table>_READ` or `<table>_WRITE` strings (see [below](#app-settings-and-role-permissions)). A grant's level is `VIEW`, `USE`, `EDIT` or `ADMIN` (`READ`, `WRITE`, `PUBLISH` for tables and apps); its principal is a company role, a project `Team` (`{ team }`), a company team by name (`{ group }`), a member email, or `{ company: true }`. A table's `rowLevelSecurity` names the roles it applies to; a policy's `columnRules` hide, mask or make read-only columns of the table, and its `writePredicate` holds writes to a filter of their own (`writeCheck: CUSTOM`, with `WRITE` or `DELETE`). An `ApiKeyScope` names an existing client key by `name` |
+| `Role`, `Grant`, `ApiKeyScope` | Permissions. A role's `permissions` are `<table>_READ` or `<table>_WRITE` strings (see [below](#app-settings-and-role-permissions)). A grant's level is `VIEW`, `USE`, `EDIT` or `ADMIN` (`READ`, `WRITE`, `PUBLISH` for tables and apps), or `REVEAL` on a `SecretRef` (see [Grants on every kind](#grants-on-every-kind)); its principal is a company role, a project `Team` (`{ team }`), a company team by name (`{ group }`), a member email, or `{ company: true }`. A table's `rowLevelSecurity` names the roles it applies to; a policy's `columnRules` hide, mask or make read-only columns of the table, and its `writePredicate` holds writes to a filter of their own (`writeCheck: CUSTOM`, with `WRITE` or `DELETE`). An `ApiKeyScope` names an existing client key by `name` |
 | `Team` | `name` (unique in the project: roles and grants name the team by it), `description`, `managedBy` (a project `Team` or its logicalId, whose members also run this team; it may be the team itself), `leads` (emails of the first leads, used only when the deploy creates the team), `directory` (`{ members, leads }`, each `{ departments, titles }`: people whose directory department or job title matches are on the team or run it). Use it in a role's `assignments` (`{ team }`: everyone on the team holds the role) or as a grant's `principal`. A deploy creates it, renames it, sets who manages it and keeps its directory rule; it never adds or removes members or leads by hand. See [Teams](#teams) |
 | `AppKey` | `secretName`, `allowedHosts`, `boundTools`, `scopes`, `rateLimitPerMinute`, `rateLimitPerDay`, `rotation`. See [below](#saved-payments-caller-checks-and-app-keys) |
 | `SecretRef` | `name` (and `description`) only. Deploy checks the secret exists in the tenant; it never creates one or reads a value. Secret values never go in code |
@@ -482,9 +482,21 @@ new App(project, 'Desk', { dir: 'apps/desk', capabilities: ['TEAM_MEMBERS', 'SHA
 - A deploy declares them, as the app's settings do. A company Admin still approves each one there; a deploy never does. Dropping one withdraws the declaration the project made. Leave `capabilities` out to keep the app's declarations as they are.
 - The build refuses an unknown capability and one listed twice.
 
-### Work queues and grants
+### Grants on every kind
 
-Work queues have no sharing: anyone in the company may add work to one, and each item runs as the person who added it. So a grant can't name a work queue (the build refuses it, as the deploy does); grant `USE` on the tools its items run instead.
+A grant may name a table, tool, agent, manager, MCP server, webhook or app, and also a `Type`, `SecretRef`, `AppKey`, `PhoneNumber` or `WorkQueue`. Each grant is applied after its resource, and the project team it names, exist.
+
+```ts
+new Grant(project, 'g_intake', { principal: { team: agents }, resource: intake, level: 'USE' });
+new Grant(project, 'g_vendor', { principal: { team: leads }, resource: vendorKey, level: 'REVEAL' });
+```
+
+- A grant on a `SecretRef` is for use: `VIEW` or `USE` give Use. `REVEAL` also lets people see the value, and only on a secret marked revealable: the deploy preview refuses `REVEAL` on a sealed secret, whose value nobody can ever see. The build refuses `EDIT` and `ADMIN`: manage a secret in Autessa.
+- An `AppKey` is use-only: give `USE`. Nobody can view, rotate or widen a key through a grant, so the build refuses `EDIT`, `ADMIN` and `REVEAL`.
+- `REVEAL` is only for a `SecretRef`; the build refuses it on every other kind.
+- A work queue a deploy creates is private: only the person deploying, company admins and whoever the project's grants share it with can reach it. Each item runs as the person who added it, so grant `USE` on the queue to whoever runs the tools that add its work (and `USE` on those tools).
+- Content, upgrade steps, live counts, change logs, bucket feeds, checks, upload tables, notify targets, metrics and alarms have no sharing, so the build refuses a grant on one.
+- Up to 0.4.0 the build refused every grant on a work queue. `WORK_QUEUE_GRANT_REFUSAL` is kept for code that names it, but it is deprecated and no longer used.
 
 ### App grants
 
