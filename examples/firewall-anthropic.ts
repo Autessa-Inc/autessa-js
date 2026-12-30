@@ -2,7 +2,7 @@
  * Guard a Claude-powered support bot with the Autessa firewall.
  *
  *   npm install @autessa/firewall @anthropic-ai/sdk
- *   export AUTESSA_API_KEY=... ANTHROPIC_API_KEY=...
+ *   export AUTESSA_API_KEY=... AUTESSA_FIREWALL_ID=fw_... ANTHROPIC_API_KEY=...
  *   npx tsx examples/firewall-anthropic.ts "What's the status of order 1042?"
  */
 import Anthropic from '@anthropic-ai/sdk';
@@ -15,7 +15,7 @@ const conversationId = `support-chat-${Date.now()}`;
 
 async function answer(userText: string): Promise<string> {
   // 1. Check the user's message before the model sees it.
-  //    In monitor mode everything proceeds, so a new policy reports but never blocks.
+  //    A new firewall config only records, so nothing is stopped until you choose what should be.
   const input = decide(await firewall.checkInput(conversationId, userText));
   if (!input.proceed) return input.reply ?? '';
 
@@ -28,7 +28,7 @@ async function answer(userText: string): Promise<string> {
   });
   const reply = msg.content.map((b) => (b.type === 'text' ? b.text : '')).join('');
 
-  // 3. Check the reply before the user sees it.
+  // 3. Check the whole reply before the user sees it. If something was taken out, `reply` is the rest.
   const output = decide(await firewall.checkOutput(conversationId, reply));
   return output.proceed ? reply : (output.reply ?? '');
 }

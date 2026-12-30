@@ -1,7 +1,7 @@
 // An example Autessa CDK project.
 //   npx autessa-cdk diff --stage dev
 //   npx autessa-cdk deploy --stage dev
-import { Agent, App, FirewallPolicy, Grant, PhoneNumber, Project, SecretRef, Table, Tool } from '@autessa/cdk';
+import { Agent, App, Grant, PhoneNumber, Project, SecretRef, Table, Tool } from '@autessa/cdk';
 
 const project = new Project({ name: 'support-desk', description: 'Order-status support agent with a FAQ, a web portal and a phone line' });
 const greeting = project.variable('greeting', { description: 'What callers hear first' });
@@ -22,18 +22,9 @@ const lookupOrder = new Tool(project, 'LookupOrder', {
   description: 'Look up an order by id and return its status',
   inputSchema: { type: 'object', properties: { orderId: { type: 'string' } }, required: ['orderId'] },
   secrets: [ordersApi],
-});
-
-const strict = new FirewallPolicy(project, 'SupportPolicy', {
-  policy: {
-    mode: 'ENFORCE',
-    injectionThreshold: 0.7,
-    rules: [{
-      id: 'block-injection', name: 'Block prompt injection', enabled: true, type: 'ACTION',
-      phases: ['USER_INPUT', 'TOOL_RESULT'], match: 'ALL',
-      conditions: [{ field: 'injection.score', op: 'gte', value: 0.7 }], action: 'BLOCK',
-    }],
-  },
+  // It returns customers' orders, so the agent's limit below counts them, and hidden instructions in a result are stopped.
+  disclosure: { returnsSensitiveData: 'YES' },
+  toolCallChecks: { promptInjectionInResults: 'BLOCK' },
 });
 
 const agent = new Agent(project, 'SupportAgent', {
@@ -41,7 +32,11 @@ const agent = new Agent(project, 'SupportAgent', {
   model: 'small',
   tools: [lookupOrder],
   table: faq,
-  firewallPolicy: strict,
+  firewall: {
+    userInputs: { promptInjection: 'BLOCK' },
+    // One person gets at most 20 orders a day.
+    data: { sensitiveRecordLimits: [{ max: 20, scope: 'PERSON', window: 'DAY' }] },
+  },
 });
 
 new App(project, 'Portal', { dir: 'apps/portal', agents: [agent], auth: { mode: 'COMPANY_MEMBERS' } });

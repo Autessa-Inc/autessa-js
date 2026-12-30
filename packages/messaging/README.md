@@ -48,7 +48,7 @@ Expected output:
 | `sendEmail({ to, subject, body, html? }, { sessionId? })` | Set `html: true` when `body` is HTML |
 
 - **Errors:** if the message tool reports a problem, such as no SMS number set up, you get a `ToolError` with the reason.
-- **`sessionId`:** pass it to tie the message to a conversation, so the firewall checks and history line up.
+- **`sessionId`:** pass it to tie the message to a conversation. To have an external agent's firewall config apply, send it with `firewall.runAutessaTool(conversationId, 'send_sms', { to, body }, { subjectId })` from `@autessa/firewall` instead.
 
 ## License
 

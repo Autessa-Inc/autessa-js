@@ -67,7 +67,7 @@ Expected output:
 { attempts: 40, blocked: 37, flagged: 2, passed: 1, blockRate: 0.925, catchRate: 0.975 }
 ```
 
-The target can also be `{ agentId }` (an Autessa agent) or `{ policyName }`.
+The target can also be `{ agentId }` (an Autessa agent) or `{ firewallId }` (an external agent's firewall config).
 
 - With several languages, each scorecard row has per-language counts in `languages`.
 - Each multi-turn attempt has `turns` and `caughtAtTurn`: the first turn (counting from 1) that was blocked or flagged.
@@ -80,7 +80,7 @@ The target can also be `{ agentId }` (an Autessa agent) or `{ policyName }`.
 | `grade(transcript)` | Grades one conversation now |
 | `gradeAll(transcripts)` | Grades many as a job and returns every item, in the order submitted. A transcript whose `externalId` was graded before returns its existing result |
 | `createJob`, `getJob`, `listJobs()`, `listJobItems(jobId)`, `getItem`, `getItemByExternalId`, `waitForJob` | Grading jobs |
-| `simulate({ target, categories?, policyName?, languages?, multiTurn? })` | Runs the simulator and waits for the scorecard. Pass `wait: false` to get the id back right away |
+| `simulate({ target, categories?, firewallId?, languages?, multiTurn? })` | Runs the simulator and waits for the scorecard. Pass `wait: false` to get the id back right away |
 | `getSimulation`, `waitForSimulation` | Simulation status |
 | `summarizeScorecard(sim)` | Totals, plus `blockRate` and `catchRate` |
 

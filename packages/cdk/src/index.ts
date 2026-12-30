@@ -48,7 +48,7 @@ export {
   type ListingFile,
   type ListingRelease,
 } from './config';
-export { renderDiff, renderDiffMarkdown, summarize, hasChanges, changeWidens, changeAccess, changeCostBearing, changeAdopted, changeDestructive, renderRemoval, type DiffSummary, type RenderOptions, type RemovalPreview, type RemovalStep } from './diff';
+export { renderDiff, renderDiffMarkdown, renderOutcome, summarize, hasChanges, changeWidens, changeAccess, changeCostBearing, changeAdopted, changeDestructive, renderRemoval, type DiffSummary, type RenderOptions, type RemovalPreview, type RemovalStep } from './diff';
 export type { BuildFile, BuildResult, BuildOptions } from './build';
 export { runCli, EXIT, type CliIo } from './cli';
 export { shakeScript, shake, type ShakePart, type ShakeInfo, type ShakeScriptOptions, type ShakeScriptResult } from './shake';

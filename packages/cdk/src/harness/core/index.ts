@@ -6,5 +6,6 @@ export { PRELUDE, wrapScript } from './prelude';
 export { handleHttp, withDevBar, devLibrary, DEV_LIBRARY_MARKER, DEV_BAR, type Actor, type DevState, type HttpReply } from './http';
 export { runCaseFile, formatReport, allPassed, applyStubs, mismatch, type CaseResult, type FileResult } from './cases';
 export { checkManifest, formatChecks, DEFAULT_MAX_TOOLS, MAX_RESOURCES, type CheckInput, type CheckResult, type Finding } from './checks';
+export { firewallProblems, FIREWALL_SETTINGS } from './firewall';
 export { Session, createSession, applyDevDoc, defaultActors } from './session';
 export { SDK_METHODS, SDK_SOURCE, isSdkMethod, isSdkBranch, suggestSdkMethod, unknownSdkMessage, findUnknownSdkUses, sdkStubProblem, type SdkUse } from './sdk-names';

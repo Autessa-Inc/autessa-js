@@ -9,23 +9,34 @@ import { OPERATIONS } from '../src/index';
 export const COVERAGE: Record<string, string> = {
   'POST /clients/aaf/challenge/start': 'firewall.challenge.start',
   'POST /clients/aaf/challenge/verify': 'firewall.challenge.verify',
-  'GET /clients/aaf/dashboard': 'firewall.dashboard',
-  'GET /clients/aaf/disclosures/{subjectId}': 'firewall.disclosures',
-  'GET /clients/aaf/events': 'firewall.events',
+  'POST /clients/aaf/configs/create': 'firewall.configs.create',
+  'POST /clients/aaf/configs/delete': 'firewall.configs.delete',
+  'POST /clients/aaf/configs/get': 'firewall.configs.get',
+  'POST /clients/aaf/configs/list': 'firewall.configs.list',
+  'POST /clients/aaf/configs/save': 'firewall.configs.save',
+  'POST /clients/aaf/dashboard': 'firewall.dashboard',
+  'POST /clients/aaf/disclosures': 'firewall.disclosures',
+  'POST /clients/aaf/events': 'firewall.events',
   'POST /clients/aaf/inspect': 'firewall.inspect / check*',
   'POST /clients/aaf/simulations': 'evals.simulate',
-  'GET /clients/aaf/simulations/{simulationId}': 'evals.getSimulation / waitForSimulation',
+  'POST /clients/aaf/simulations/get': 'evals.getSimulation / waitForSimulation',
   'POST /clients/aaf/session/start': 'firewall.sessions (used by every check)',
   'POST /agent-firewall/sessions/clear': 'client.request',
-  'GET /clients/aaf/tool-pins': 'firewall.listToolPins',
+  'POST /clients/aaf/passphrases/create': 'client.request',
+  'POST /clients/aaf/passphrases/delete': 'client.request',
+  'POST /clients/aaf/passphrases/list': 'client.request',
+  'POST /clients/aaf/passphrases/update': 'client.request',
+  'POST /clients/aaf/verification-settings/get': 'client.request',
+  'POST /clients/aaf/verification-settings/save': 'client.request',
+  'POST /clients/aaf/voice/generate-audio-upload-link': 'firewall.voiceUploadLink',
   'POST /clients/aaf/totp/confirm': 'firewall.totp.confirm',
   'POST /clients/aaf/totp/enroll': 'firewall.totp.enroll',
-  'DELETE /clients/aaf/totp/{subjectId}': 'firewall.totp.remove',
-  'GET /clients/aaf/totp/{subjectId}': 'firewall.totp.status',
+  'POST /clients/aaf/totp/remove': 'firewall.totp.remove',
+  'POST /clients/aaf/totp/status': 'firewall.totp.status',
   'POST /clients/aaf/voice/score': 'firewall.voiceScore',
-  'GET /clients/aaf/word-of-day': 'firewall.wordOfDay',
+  'POST /clients/aaf/word-of-day': 'firewall.wordOfDay',
   'GET /clients/agent-tools': 'core.listAgentTools',
-  'POST /clients/agent-tools/{name}/invoke': 'core.invokeAgentTool (messaging, approvals)',
+  'POST /clients/agent-tools/{name}/invoke': 'core.invokeAgentTool (messaging, approvals) / firewall.runAutessaTool',
   'POST /clients/agents/conversation': 'client.request',
   'POST /clients/agents/conversation-status': 'client.request',
   'POST /clients/agents/execute': 'client.request',
@@ -188,6 +199,8 @@ describe('operation coverage', () => {
   it('wraps the developer-platform operations (firewall, redaction, Agent Cards, evals, agent tools, phone, deploy)', () => {
     const feature = /^\/clients\/(aaf|call-redaction|cards|evaluations|agent-tools|phone|deploy)\//;
     const unwrapped = OPERATIONS.filter((o) => feature.test(o.path) && COVERAGE[key(o)] === 'client.request').map(key);
-    expect(unwrapped.sort()).toEqual(['GET /clients/deploy/schema']);
+    // Settings that a company admin changes, not something an agent's app calls.
+    const settings = /^POST \/clients\/aaf\/(passphrases|verification-settings)\//;
+    expect(unwrapped.filter((o) => !settings.test(o)).sort()).toEqual(['GET /clients/deploy/schema']);
   });
 });

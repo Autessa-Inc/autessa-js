@@ -184,11 +184,11 @@ describe('verify before use', () => {
     const verifier = new Tool(p, 'CheckCaller', { tool: { toolConfig: { toolType: 'API_CALL', config: {} } } });
     new Tool(p, 'GetBalance', {
       tool: { toolConfig: { toolType: 'API_CALL', config: {} } },
-      authGate: { methods: ['APP_RECORD'], verifierTool: verifier, verifyFields: fields, subjectArg: 'accountRef', freshnessMinutes: 15 },
+      authGate: { methods: ['APP_RECORD'], verifierTool: verifier, verifyFields: fields, subjectArg: 'accountRef', verifiedForMinutes: 15 },
     });
     const m = buildOf(p);
     const t = m.resources.tools.find((x: any) => x.logicalId === 'GetBalance');
-    expect(t.tool.authGate).toEqual({ enabled: true, methods: ['APP_RECORD'], freshnessMinutes: 15, verifyFields: fields, subjectArg: 'accountRef', verifierToolId: 'CheckCaller' });
+    expect(t.tool.authGate).toEqual({ status: 'ON', methods: ['APP_RECORD'], verifiedForMinutes: 15, verifyFields: fields, subjectArg: 'accountRef', verifierToolId: 'CheckCaller' });
     expect(m.resourceDependencies['GetBalance']).toEqual(['CheckCaller']);
   });
 
@@ -197,13 +197,13 @@ describe('verify before use', () => {
     const t = (id: string, authGate: any) => new Tool(p, id, { authGate });
     expect(() => t('a', { methods: ['APP_RECORD'], verifyFields: fields })).toThrow(/verifierTool/);
     expect(() => t('b', { methods: ['APP_RECORD'], verifierTool: 'v' })).toThrow(/verifyFields/);
-    expect(() => t('c', { methods: ['APP_RECORD'], verifierTool: 'v', verifyFields: Array(5).fill(fields[0]) })).toThrow(/at most 4/);
+    expect(() => t('c', { methods: ['APP_RECORD'], verifierTool: 'v', verifyFields: Array(5).fill(fields[0]) })).toThrow(/at most 4 entries/);
     expect(() => t('d', { methods: ['APP_RECORD'], verifierTool: 'v', verifyFields: [{ name: '1x', prompt: 'x' }] })).toThrow(/name/);
     expect(() => t('e', { methods: ['APP_RECORD'], verifierTool: 'v', verifyFields: [{ name: 'x', prompt: 'x', minDigits: 9, maxDigits: 3 }] })).toThrow(/digits/);
-    expect(() => t('f', { methods: ['TOTP'], subjectArg: 'x' })).toThrow(/subjectArg/);
-    expect(() => t('g', { methods: ['SMS'] })).toThrow(/not one of/);
-    expect(() => t('h', { methods: ['PASSPHRASE'] })).toThrow(/passphraseId/);
-    expect(() => t('i', { freshnessMinutes: 2000 })).toThrow(/freshnessMinutes/);
+    expect(() => t('f', { methods: ['AUTHENTICATOR_CODE'], subjectArg: 'x' })).toThrow(/subjectArg/);
+    expect(() => t('g', { methods: ['SMS'] })).toThrow('Tool g: authGate.methods[0] must be AUTHENTICATOR_CODE, APPROVE_ON_PHONE, WORD_OF_THE_DAY, PASSPHRASE or APP_RECORD, not "SMS".');
+    expect(() => t('h', { methods: ['PASSPHRASE'] })).toThrow(/needs passphrase with PASSPHRASE/);
+    expect(() => t('i', { verifiedForMinutes: 2000 })).toThrow('authGate.verifiedForMinutes must be 1 to 1440.');
   });
 
   it('a verifier outside the project fails the build', () => {
@@ -313,11 +313,11 @@ describe('offline checks', () => {
 
   it('a gate checks its verifier', () => {
     const m = base();
-    m.resources.tools.push({ logicalId: 'Y', tool: { toolConfig: { toolType: 'API_CALL', config: {} }, authGate: { enabled: true, methods: ['APP_RECORD'], verifierToolId: 'Ghost', verifyFields: [{ name: 'a', prompt: 'b' }] } } });
+    m.resources.tools.push({ logicalId: 'Y', tool: { toolConfig: { toolType: 'API_CALL', config: {} }, authGate: { status: 'ON', methods: ['APP_RECORD'], verifierToolId: 'Ghost', verifyFields: [{ name: 'a', prompt: 'b' }] } } });
     expect(codes(m)).toContain('BAD_REFERENCE');
-    m.resources.tools[1].tool.authGate = { enabled: true, methods: ['APP_RECORD'], verifierToolId: 'X' };
+    m.resources.tools[1].tool.authGate = { status: 'ON', methods: ['APP_RECORD'], verifierToolId: 'X' };
     expect(codes(m)).toContain('BAD_GATE');
-    m.resources.tools[1].tool.authGate = { enabled: true, methods: ['APP_RECORD'], verifierToolId: 'X', verifyFields: [{ name: 'a', prompt: 'b' }] };
+    m.resources.tools[1].tool.authGate = { status: 'ON', methods: ['APP_RECORD'], verifierToolId: 'X', verifyFields: [{ name: 'a', prompt: 'b' }] };
     expect(codes(m)).toEqual([]);
   });
 });

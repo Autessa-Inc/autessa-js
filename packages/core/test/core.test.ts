@@ -26,6 +26,15 @@ function client(mock: ReturnType<typeof mockFetch>, extra: Record<string, unknow
 }
 
 describe('AutessaClient basics', () => {
+  it('reads the firewall config of an agent that nobody saved one for, and words from a newer server', async () => {
+    const config = {
+      autessaAgentId: 'a1', settings: {}, effective: { status: 'OFF' }, version: 0,
+      companyVerificationMethods: ['AUTHENTICATOR_CODE', 'BY_LETTER'], warnings: [{ code: 'NEW_ONE' }], later: 1,
+    };
+    const res = await client(mockFetch([{ json: { config } }])).post('/clients/aaf/configs/get', { autessaAgentId: 'a1' });
+    expect(res).toEqual({ config });
+  });
+
   it('sends the key as-is with no Bearer prefix, a JSON body and a user agent', async () => {
     const mock = mockFetch([{ json: { action: 'ALLOW' } }]);
     const c = new AutessaClient({ apiKey: TEST_KEY, fetch: mock.fetch, feature: 'firewall' });
@@ -174,6 +183,27 @@ describe('retries', () => {
       })) as unknown as typeof fetch;
     const c = new AutessaClient({ apiKey: TEST_KEY, fetch: slow, timeoutMs: 20, maxAttempts: 1 });
     await expect(c.get('/x')).rejects.toBeInstanceOf(TimeoutError);
+  });
+
+  it('totalTimeoutMs covers every attempt and the waits between them', async () => {
+    let sent = 0;
+    const silent = (async (_u: unknown, init?: RequestInit) => {
+      sent++;
+      return new Promise((_, reject) => init?.signal?.addEventListener('abort', () => reject(new DOMException('aborted', 'AbortError'))));
+    }) as unknown as typeof fetch;
+    const c = new AutessaClient({ apiKey: TEST_KEY, fetch: silent, timeoutMs: 20, retry: { baseDelayMs: 2 }, maxAttempts: 100 });
+    const from = Date.now();
+    await expect(c.request({ method: 'GET', path: '/x', totalTimeoutMs: 100 })).rejects.toThrow('Request timed out after 100 ms');
+    expect(Date.now() - from).toBeLessThan(1000);
+    expect(sent).toBeGreaterThan(1);
+  });
+
+  it('gives up with the last answer when there is no time left to wait for another', async () => {
+    const mock = mockFetch([{ status: 503, json: { errors: ['busy'] }, headers: { 'retry-after': '20' } }]);
+    const waited: number[] = [];
+    const c = new AutessaClient({ apiKey: TEST_KEY, fetch: mock.fetch, sleep: async (ms) => void waited.push(ms) });
+    await expect(c.request({ method: 'GET', path: '/x', totalTimeoutMs: 5000 })).rejects.toMatchObject({ status: 503, message: 'busy' });
+    expect(waited).toEqual([]);
   });
 });
 

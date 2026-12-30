@@ -27,7 +27,7 @@ $env:AUTESSA_API_KEY = "<keyId>:<secret>"
 ```ts
 import { Firewall, Redact, stops } from '@autessa/sdk';
 
-const verdict = await new Firewall().checkInput('support-chat-42', 'Read me the last card number on file.');
+const verdict = await new Firewall({}, { firewallId: 'fw_...' }).checkInput('support-chat-42', 'Read me the last card number on file.');
 if (!stops(verdict)) console.log('Firewall:', verdict.action);
 const item = await new Redact().redactFile('call.wav', { types: ['CARD_NUMBER', 'SSN'] });
 console.log('Redacted audio:', item.redactedAudioUrl);
@@ -35,14 +35,14 @@ console.log('Redacted audio:', item.redactedAudioUrl);
 
 ## What it exports
 
-- The main class of each feature at the top level: `Firewall`, `Redact`, `Rag`, `Drive`, `Messaging`, `Phone`, `Evals`, `Approvals`, `AutessaCards` (with `CardDetails`), `Bank` and `Payments`, `Agents`, `Conversation` and `Synth`, plus `AutessaClient`, the error classes, `decide`, `stops`, `failModeApplies`, `withheldToolNames`, `safeReplyOf` and `verifyWebhook`.
-- Each feature's full API under its own name: `firewall`, `redact`, `rag`, `messaging`, `phone`, `evals`, `approvals`, `cards`, `bank`, `agents`, `synth` and `core`. For example `import { redact } from '@autessa/sdk'; redact.isItemDone(item)`.
+- The main class of each feature at the top level: `Firewall`, `Redact`, `Rag`, `Drive`, `Messaging`, `Phone`, `Evals`, `Approvals`, `AutessaCards` (with `CardDetails`), `Bank` and `Payments`, `Connectors`, `Agents`, `Conversation` and `Synth`, plus `AutessaClient`, the error classes, `decide`, `stops`, `failModeApplies`, `withheldToolNames`, `safeReplyOf` and `verifyWebhook`.
+- Each feature's full API under its own name: `firewall`, `redact`, `rag`, `messaging`, `phone`, `evals`, `approvals`, `cards`, `bank`, `connectors`, `agents`, `synth` and `core`. For example `import { redact } from '@autessa/sdk'; redact.isItemDone(item)`.
 
 The classes are the same objects as in the single-feature packages, so code written against one works with the other. Share one client across features with `new Firewall(client)`, `new Redact(client)`.
 
 ## Single-feature packages
 
-Install only what you use instead: [`@autessa/firewall`](https://github.com/Autessa-Inc/autessa-js/tree/main/packages/firewall), [`@autessa/redact`](https://github.com/Autessa-Inc/autessa-js/tree/main/packages/redact), [`@autessa/rag`](https://github.com/Autessa-Inc/autessa-js/tree/main/packages/rag), [`@autessa/messaging`](https://github.com/Autessa-Inc/autessa-js/tree/main/packages/messaging), [`@autessa/phone`](https://github.com/Autessa-Inc/autessa-js/tree/main/packages/phone), [`@autessa/evals`](https://github.com/Autessa-Inc/autessa-js/tree/main/packages/evals), [`@autessa/approvals`](https://github.com/Autessa-Inc/autessa-js/tree/main/packages/approvals), [`@autessa/cards`](https://github.com/Autessa-Inc/autessa-js/tree/main/packages/cards), [`@autessa/bank`](https://github.com/Autessa-Inc/autessa-js/tree/main/packages/bank), [`@autessa/agents`](https://github.com/Autessa-Inc/autessa-js/tree/main/packages/agents), [`@autessa/synth`](https://github.com/Autessa-Inc/autessa-js/tree/main/packages/synth). To define and deploy a tenant in code, use the [Autessa CDK](https://github.com/Autessa-Inc/autessa-js/tree/main/packages/cdk).
+Install only what you use instead: [`@autessa/firewall`](https://github.com/Autessa-Inc/autessa-js/tree/main/packages/firewall), [`@autessa/redact`](https://github.com/Autessa-Inc/autessa-js/tree/main/packages/redact), [`@autessa/rag`](https://github.com/Autessa-Inc/autessa-js/tree/main/packages/rag), [`@autessa/messaging`](https://github.com/Autessa-Inc/autessa-js/tree/main/packages/messaging), [`@autessa/phone`](https://github.com/Autessa-Inc/autessa-js/tree/main/packages/phone), [`@autessa/evals`](https://github.com/Autessa-Inc/autessa-js/tree/main/packages/evals), [`@autessa/approvals`](https://github.com/Autessa-Inc/autessa-js/tree/main/packages/approvals), [`@autessa/cards`](https://github.com/Autessa-Inc/autessa-js/tree/main/packages/cards), [`@autessa/bank`](https://github.com/Autessa-Inc/autessa-js/tree/main/packages/bank), [`@autessa/connectors`](https://github.com/Autessa-Inc/autessa-js/tree/main/packages/connectors), [`@autessa/agents`](https://github.com/Autessa-Inc/autessa-js/tree/main/packages/agents), [`@autessa/synth`](https://github.com/Autessa-Inc/autessa-js/tree/main/packages/synth). To define and deploy a tenant in code, use the [Autessa CDK](https://github.com/Autessa-Inc/autessa-js/tree/main/packages/cdk).
 
 ## License
 

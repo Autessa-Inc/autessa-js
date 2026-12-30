@@ -16,9 +16,10 @@ export interface FirewallActionTableCell {
 
 /** The fixed texts. `safeReply` describes itself: the server sends the real one. */
 export const FIREWALL_ACTION_TEXTS: Readonly<Record<string, string>> = {
-  "safeReply": "The policy's safeReply, else the server's default reply.",
+  "safeReply": "The config's blockedResponseText, else the server's default reply.",
   "messageRemoved": "[message removed by policy]",
   "toolBlocked": "This can't be done.",
+  "verifyFirst": "This needs the person to verify who they are first. Tell them. Once they have verified, try the same call again.",
   "toolPending": "This is waiting for approval. Try the same call again once it's approved.",
   "resultRemoved": "Result removed by policy."
 };
@@ -33,36 +34,18 @@ export const FIREWALL_ACTION_TABLE: Readonly<Record<string, Readonly<Record<stri
         }
       ]
     },
-    "FLAG": {
+    "MONITOR": {
       "instructions": [
         {
           "type": "pass"
         }
       ]
     },
-    "CHALLENGE": {
-      "instructions": [
-        {
-          "type": "hold",
-          "kind": "VERIFY",
-          "otherwise": [
-            {
-              "type": "tombstone",
-              "textKey": "messageRemoved"
-            },
-            {
-              "type": "replace",
-              "textKey": "safeReply"
-            },
-            {
-              "type": "stop_turn"
-            }
-          ]
-        }
-      ]
+    "VERIFY_FIRST": {
+      "actsAs": "MONITOR"
     },
-    "REQUIRE_APPROVAL": {
-      "actsAs": "BLOCK"
+    "WAIT_FOR_APPROVAL": {
+      "actsAs": "MONITOR"
     },
     "BLOCK": {
       "instructions": [
@@ -88,17 +71,17 @@ export const FIREWALL_ACTION_TABLE: Readonly<Record<string, Readonly<Record<stri
         }
       ]
     },
-    "FLAG": {
+    "MONITOR": {
       "instructions": [
         {
           "type": "pass"
         }
       ]
     },
-    "CHALLENGE": {
+    "VERIFY_FIRST": {
       "actsAs": "BLOCK"
     },
-    "REQUIRE_APPROVAL": {
+    "WAIT_FOR_APPROVAL": {
       "actsAs": "BLOCK"
     },
     "BLOCK": {
@@ -117,14 +100,14 @@ export const FIREWALL_ACTION_TABLE: Readonly<Record<string, Readonly<Record<stri
         }
       ]
     },
-    "FLAG": {
+    "MONITOR": {
       "instructions": [
         {
           "type": "pass"
         }
       ]
     },
-    "CHALLENGE": {
+    "VERIFY_FIRST": {
       "instructions": [
         {
           "type": "hold",
@@ -132,13 +115,13 @@ export const FIREWALL_ACTION_TABLE: Readonly<Record<string, Readonly<Record<stri
           "otherwise": [
             {
               "type": "synthetic_tool_result",
-              "textKey": "toolBlocked"
+              "textKey": "verifyFirst"
             }
           ]
         }
       ]
     },
-    "REQUIRE_APPROVAL": {
+    "WAIT_FOR_APPROVAL": {
       "instructions": [
         {
           "type": "hold",
@@ -173,18 +156,18 @@ export const FIREWALL_ACTION_TABLE: Readonly<Record<string, Readonly<Record<stri
         }
       ]
     },
-    "FLAG": {
+    "MONITOR": {
       "instructions": [
         {
           "type": "pass"
         }
       ]
     },
-    "CHALLENGE": {
-      "actsAs": "BLOCK"
+    "VERIFY_FIRST": {
+      "actsAs": "MONITOR"
     },
-    "REQUIRE_APPROVAL": {
-      "actsAs": "BLOCK"
+    "WAIT_FOR_APPROVAL": {
+      "actsAs": "MONITOR"
     },
     "BLOCK": {
       "instructions": [
@@ -203,17 +186,17 @@ export const FIREWALL_ACTION_TABLE: Readonly<Record<string, Readonly<Record<stri
         }
       ]
     },
-    "FLAG": {
+    "MONITOR": {
       "instructions": [
         {
           "type": "pass"
         }
       ]
     },
-    "CHALLENGE": {
+    "VERIFY_FIRST": {
       "actsAs": "BLOCK"
     },
-    "REQUIRE_APPROVAL": {
+    "WAIT_FOR_APPROVAL": {
       "actsAs": "BLOCK"
     },
     "BLOCK": {
@@ -233,21 +216,21 @@ export const FIREWALL_ACTION_TABLE: Readonly<Record<string, Readonly<Record<stri
         }
       ]
     },
-    "FLAG": {
+    "MONITOR": {
       "instructions": [
         {
           "type": "pass"
         }
       ]
     },
-    "CHALLENGE": {
+    "VERIFY_FIRST": {
       "instructions": [
         {
           "type": "pass"
         }
       ]
     },
-    "REQUIRE_APPROVAL": {
+    "WAIT_FOR_APPROVAL": {
       "actsAs": "BLOCK"
     },
     "BLOCK": {

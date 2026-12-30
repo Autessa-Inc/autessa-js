@@ -367,6 +367,7 @@ export class Backend {
     for (const k of ['managers', 'scheduledEvents', 'webhooks', 'mcpServers', 'externalConnectors', 'workQueues']) {
       for (const r of res[k] ?? []) this.refIds.set(String(r.logicalId), fakeId('rs', String(r.logicalId)));
     }
+    for (const a of res.externalAgents ?? []) this.refIds.set(String(a.logicalId), fakeId('fw', String(a.logicalId)));
     this.apps = (input.manifest.apps ?? []) as Json[];
     for (const a of this.apps) this.refIds.set(String(a.logicalId), fakeId('ap', String(a.logicalId)));
     for (const t of res.tools ?? []) this.refIds.set(String(t.logicalId), fakeId('tl', String(t.logicalId)));

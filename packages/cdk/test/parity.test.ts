@@ -7,7 +7,7 @@ import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
 import { createHash } from 'node:crypto';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { Agent, App, ExternalConnector, FirewallPolicy, Grant, Manager, McpServer, PhoneNumber, Project, Role, ScheduledEvent, SecretRef, Table, Tool, Trigger, Webhook } from '../src/constructs';
+import { Agent, App, ExternalConnector, Grant, Manager, McpServer, PhoneNumber, Project, Role, ScheduledEvent, SecretRef, Table, Tool, Trigger, Webhook } from '../src/constructs';
 import type { ColumnProps, RlsPolicyProps } from '../src/constructs';
 import { projectToManifest, yamlToManifest } from '../src/build';
 
@@ -359,8 +359,7 @@ describe('resourceDependencies', () => {
     });
     const lookup = new Tool(p, 'LookupOrder', { source: 'tools/lookup-order.as', secrets: [secret] });
     const mcp = new McpServer(p, 'Docs', { url: 'https://mcp.example.test', authSecret: secret });
-    const strict = new FirewallPolicy(p, 'Strict', { policy: { mode: 'ENFORCE' } });
-    const agent = new Agent(p, 'SupportAgent', { instructions: 'Help.', tools: [lookup], table: faq, mcpServer: mcp, firewallPolicy: strict });
+    const agent = new Agent(p, 'SupportAgent', { instructions: 'Help.', tools: [lookup], table: faq, mcpServer: mcp });
     const desk = new Manager(p, 'Desk', { agents: [agent] });
     new Trigger(p, 'OnNewFaq', { table: faq, type: 'ROW_INSERTED', action: { tool: lookup } });
     new ScheduledEvent(p, 'Nightly', { target: desk, config: { cron: '0 2 * * *' } });
@@ -369,7 +368,7 @@ describe('resourceDependencies', () => {
     new Grant(p, 'SupportCanEditFaq', { principal: { companyRole: 'Support team' }, resource: faq, level: 'EDIT' });
     expect(manifest(p, dir).resourceDependencies).toEqual({
       Faq: ['SupportTeam'], LookupOrder: ['CrmToken'], Docs: ['CrmToken'],
-      SupportAgent: ['LookupOrder', 'Docs', 'Faq', 'Strict'], Desk: ['SupportAgent'], Nightly: ['Desk'],
+      SupportAgent: ['LookupOrder', 'Docs', 'Faq'], Desk: ['SupportAgent'], Nightly: ['Desk'],
       Inbound: ['SupportAgent'], MainLine: ['SupportAgent'],
     });
   });

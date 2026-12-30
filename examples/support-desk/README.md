@@ -1,6 +1,6 @@
 # Example: support desk with the Autessa CDK
 
-A FAQ table, an AutessaScript tool, a support agent with a firewall policy, a web portal, a phone number, and permissions, deployed with `@autessa/cdk`.
+A FAQ table, an AutessaScript tool, a support agent with its firewall config, a web portal, a phone number, and permissions, deployed with `@autessa/cdk`.
 
 ```bash
 npm install --save-dev @autessa/cdk @autessa/autessascript-types

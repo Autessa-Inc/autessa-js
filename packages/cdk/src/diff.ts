@@ -1,4 +1,4 @@
-import type { Change, PreviewResponse, DriftedPermission } from '@autessa/core';
+import type { Change, DeploymentResponse, PreviewResponse, DriftedPermission } from '@autessa/core';
 
 /** Narrowest first. REVEAL (a secret's value seen, not only used) ranks above the rest. */
 const LEVELS = ['NONE', 'VIEW', 'READ', 'USE', 'WRITE', 'EDIT', 'PUBLISH', 'ADMIN', 'REVEAL'];
@@ -136,6 +136,13 @@ export function hasChanges(s: DiffSummary): boolean {
   return s.create + s.update + s.delete + s.permissionChanges > 0;
 }
 
+/** What the project no longer has, and the deploy leaves in the tenant because prune is off. */
+function keptWithoutPrune(preview: PreviewResponse): Change[] {
+  return (preview.changes ?? []).filter((c) => c.action === 'NOOP' && /kept because prune is off/i.test(c.note ?? ''));
+}
+
+const KEPT = 'Taken out of the project, but still in Autessa. deploy deletes them only with --prune:';
+
 function short(x: unknown): string {
   if (x === undefined || x === null) return 'none';
   if (typeof x !== 'object') return String(x);
@@ -228,6 +235,8 @@ export function renderDiff(label: string, tenant: string, preview: PreviewRespon
     }
   }
   if (changes.length === 0) lines.push(c('dim', '  No changes.'));
+  const kept = keptWithoutPrune(preview);
+  if (kept.length) lines.push('', c('yellow', KEPT), ...kept.map((k) => `  - ${k.kind ?? ''} ${k.logicalId ?? ''}`));
   const { purchases: buys, adopts, destructive } = summarize(preview);
   if (buys) {
     lines.push('', c('red', c('bold', `WILL PURCHASE: this deploy costs money (${buys} change${buys === 1 ? '' : 's'}). deploy needs --allow-purchase.`)));
@@ -257,6 +266,18 @@ export function renderDiff(label: string, tenant: string, preview: PreviewRespon
       (s.destructive ? c('red', `, ${s.destructive} DELETES DATA`) : ''),
   );
   return lines.join('\n');
+}
+
+/**
+ * What a finished deployment has to say, one line each: what Autessa made (an external agent's `firewallId`), and warnings that the
+ * preview couldn't give yet.
+ */
+export function renderOutcome(deployment: DeploymentResponse, preview?: PreviewResponse): string[] {
+  const said = preview?.warnings ?? [];
+  return (deployment.changes ?? []).flatMap((c) => [
+    ...Object.entries(c.outputs ?? {}).map(([name, value]) => `${c.logicalId ?? ''}: ${name} ${value}`),
+    ...(c.warnings ?? []).filter((w) => !said.some((s) => s.includes(`"${c.logicalId ?? ''}"`) && s.endsWith(w))).map((w) => `warning: ${c.logicalId ?? ''}: ${w}`),
+  ]);
 }
 
 /** One step of removing a project from a stage, in the order it runs. */
@@ -373,6 +394,8 @@ export function renderDiffMarkdown(label: string, tenant: string, preview: Previ
   } else {
     out.push('No changes.', '');
   }
+  const kept = keptWithoutPrune(preview);
+  if (kept.length) out.push(`**${KEPT}**`, '', ...kept.map((k) => `- ${mdEscape(k.kind ?? '')} \`${mdEscape(k.logicalId ?? '')}\``), '');
   if (preview.driftedPermissions?.length) {
     out.push('**Permissions changed outside this project (drift):**', '');
     for (const d of preview.driftedPermissions) out.push(`- ${mdEscape(driftText(d))}`);

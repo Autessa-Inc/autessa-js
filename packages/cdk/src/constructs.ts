@@ -12,8 +12,12 @@
 import type {
   ExternalAgentRouting,
   ManifestColumn,
+  ManifestV2_agentFirewall,
   ManifestV2_apiKeyScope,
   ManifestV2_appAuth,
+  ManifestV2_authGate,
+  ManifestV2_disclosure,
+  ManifestV2_companyFirewallSettings,
   ManifestV2_grant,
   ManifestV2_level,
   ManifestV2_principal,
@@ -21,9 +25,11 @@ import type {
   ManifestV2_rowLevelSecurity,
   ManifestV2_team,
   ManifestV2_teamDirectory,
+  ManifestV2_toolCallChecks,
   ManifestV2_appCapability,
   ManifestV2_variable,
 } from '@autessa/core';
+import { FIREWALL_POLICY_GONE, firewallConfigProblems, firewallReferences, companyFirewallProblems, oldToolSettings, toolSettingProblems } from './harness/core/firewall';
 
 export const PROJECT_BRAND = Symbol.for('autessa.sdk.project');
 
@@ -69,7 +75,8 @@ export type ResourceKind =
   | 'NotifyTarget'
   | 'Metric'
   | 'Alarm'
-  | 'FirewallPolicy'
+  | 'ExternalAgent'
+  | 'CompanyFirewallSettings'
   | 'SecretRef'
   | 'Role'
   | 'Team'
@@ -177,6 +184,9 @@ export interface VariableProps {
   sensitive?: boolean;
 }
 
+/** Text that a deploy fills in: a stage variable's `{{name}}`, or `{{ref:<logicalId>}}`. */
+export type Placeholder = `{{${string}}}`;
+
 /** A value that differs per stage (set in autessa.stages.yaml). */
 export class Variable {
   readonly name: string;
@@ -191,7 +201,7 @@ export class Variable {
   }
 
   /** The placeholder the server replaces at deploy time with the stage's value: `{{<name>}}`. */
-  get token(): string {
+  get token(): Placeholder {
     return `{{${this.name}}}`;
   }
 
@@ -585,6 +595,57 @@ export class Type extends Resource {
   }
 }
 
+// ---------------------------------------------------------------- Firewall settings
+
+/** Settings as the deploy API takes them, with the project's tools and MCP servers in place of IDs, and variables anywhere. */
+type Settings<T> = T extends undefined
+  ? T
+  : T extends readonly (infer Item)[]
+  ? Settings<Item>[]
+  : T extends object
+    ? { [K in keyof T]: K extends 'toolId' ? Ref<Tool> : K extends 'mcpServerId' ? Ref<McpServer> : K extends 'value' ? T[K] : Settings<T[K]> }
+    : T | Placeholder;
+
+/**
+ * An agent's whole firewall config. A setting that isn't here has its default, so taking one out of the code puts it back. `{}` is a
+ * firewall with every default: it only records.
+ *
+ *   firewall: {
+ *     userInputs: { promptInjection: 'BLOCK' },
+ *     data: { sensitiveRecordLimits: [{ toolId: lookup, max: 20, scope: 'PERSON', window: 'DAY' }] },
+ *   }
+ */
+export type AgentFirewall = Settings<ManifestV2_agentFirewall>;
+
+/** What an agent may do with a tool. `WAIT_FOR_APPROVAL`: a company admin approves the call first. */
+export type ToolPermission = 'ALLOWED' | 'VERIFY_FIRST' | 'WAIT_FOR_APPROVAL' | 'BLOCKED';
+
+/** "Sensitive records": whether a tool returns sensitive data, and how its records are counted. */
+export type ToolDisclosure = Settings<ManifestV2_disclosure>;
+
+/** What is looked for each time a tool is called, for every agent that uses it and whose firewall is on. */
+export type ToolCallChecks = Settings<ManifestV2_toolCallChecks>;
+
+/** The resources in `settings` by their logicalId, at any depth. */
+function byLogicalId(settings: unknown): unknown {
+  if (settings instanceof Resource) return settings.logicalId;
+  if (Array.isArray(settings)) return settings.map(byLogicalId);
+  if (typeof settings !== 'object' || settings === null) return settings;
+  return Object.fromEntries(Object.entries(settings).filter(([, v]) => v !== undefined).map(([k, v]) => [k, byLogicalId(v)]));
+}
+
+/** Refuses settings the deploy API would. `where` starts the message. */
+function refuse(where: string, problems: string[]): void {
+  if (problems.length) throw new Error(`${where}${problems.join(' ')}`);
+}
+
+/** A config as the manifest has it, checked. */
+function firewallConfig(where: string, firewall: AgentFirewall, external: boolean): Record<string, unknown> {
+  const config = byLogicalId(firewall);
+  refuse(`${where}, firewall: `, firewallConfigProblems(config, external));
+  return config as Record<string, unknown>;
+}
+
 // ---------------------------------------------------------------- Tools, agents, managers
 
 /** One thing a caller keys in for an `APP_RECORD` gate. */
@@ -599,22 +660,22 @@ export interface VerifyField {
   maxDigits?: number;
 }
 
-export type AuthGateMethod = 'WORD_OF_DAY' | 'PASSPHRASE' | 'TOTP' | 'PUSH_APPROVE' | 'APP_RECORD';
+export type AuthGateMethod = NonNullable<ManifestV2_authGate['methods']>[number];
 
 /**
- * Verify before use: before an agent runs the tool, the person proves who they are, whatever the firewall's mode.
+ * Verify before use: before any agent runs the tool, the person proves who they are, also when the agent's firewall is off.
  * With `APP_RECORD`, a caller who isn't a member keys in `verifyFields`, `verifierTool` checks them against the app's
  * own records and answers `{ verified, subject }`, and `subject` fills `subjectArg`, so the tool acts only for them.
  */
 export interface AuthGate {
-  /** Default true. */
-  enabled?: boolean;
-  /** Each is asked in turn. Leave out for the company's own methods. */
+  /** `ON` (the default here, since you wrote a gate) or `OFF`. */
+  status?: 'ON' | 'OFF' | Placeholder;
+  /** The person must pass all of them. Leave out for the company's, from Company Firewall Settings; one is enough then. */
   methods?: AuthGateMethod[];
-  /** Which company passphrase `PASSPHRASE` asks for. */
-  passphraseId?: string;
-  /** A verification older than this is asked again. 1 to 1440. */
-  freshnessMinutes?: number;
+  /** With `PASSPHRASE`: the passphrase's name in the company. Never the phrase itself. */
+  passphrase?: string;
+  /** How long verifying lasts for this tool, 1 to 1440. Leave out for as long as Company Firewall Settings say. */
+  verifiedForMinutes?: number | Placeholder;
   /** `APP_RECORD`: the tool that checks what the caller keys in. */
   verifierTool?: Ref<Tool>;
   /** `APP_RECORD`: what the caller keys in, at most four. */
@@ -623,18 +684,13 @@ export interface AuthGate {
   subjectArg?: string;
 }
 
-const GATE_METHODS: readonly string[] = ['WORD_OF_DAY', 'PASSPHRASE', 'TOTP', 'PUSH_APPROVE', 'APP_RECORD'];
-
 function checkAuthGate(logicalId: string, g: AuthGate): void {
   const fail = (why: string): never => {
     throw new Error(`Tool ${logicalId}: ${why}`);
   };
   const methods = g.methods ?? [];
-  const bad = methods.find((m) => !GATE_METHODS.includes(m));
-  if (bad) fail(`authGate method "${bad}" is not one of ${GATE_METHODS.join(', ')}.`);
-  if (g.methods && !methods.length) fail('authGate.methods is empty. Leave it out for the company\'s own methods.');
-  if (methods.includes('PASSPHRASE') && !g.passphraseId) fail('authGate needs passphraseId with PASSPHRASE.');
-  if (g.freshnessMinutes !== undefined && !(Number.isInteger(g.freshnessMinutes) && g.freshnessMinutes >= 1 && g.freshnessMinutes <= 1440)) fail('authGate.freshnessMinutes must be 1 to 1440.');
+  if (g.methods && !methods.length) fail('authGate.methods is empty. Leave it out for the usual methods.');
+  if (methods.includes('PASSPHRASE') && !g.passphrase) fail('authGate needs passphrase with PASSPHRASE: its name, never the phrase itself.');
   if (!methods.includes('APP_RECORD')) {
     if (g.subjectArg) fail('authGate.subjectArg works with APP_RECORD.');
     return;
@@ -648,6 +704,11 @@ function checkAuthGate(logicalId: string, g: AuthGate): void {
     const max = f.maxDigits ?? 32;
     if (min < 1 || max > 32 || min > max) fail(`authGate.verifyFields "${f.name}" takes between 1 and 32 digits.`);
   }
+}
+
+function authGateSettings({ verifierTool, ...gate }: AuthGate): Record<string, unknown> {
+  const out = { status: 'ON', ...gate, verifierToolId: refId(verifierTool) };
+  return Object.fromEntries(Object.entries(out).filter(([, v]) => v !== undefined));
 }
 
 /**
@@ -689,6 +750,13 @@ export interface ToolProps {
   secrets?: Ref<SecretRef>[];
   /** Verify before use. See {@link AuthGate}. */
   authGate?: AuthGate;
+  /**
+   * Sensitive records. Like `authGate` and `toolCallChecks`, it counts as soon as it is deployed, for every agent that uses the tool.
+   * Left out, what is set in the tenant stays; taken out of a project that had it, it goes back to its default.
+   */
+  disclosure?: ToolDisclosure;
+  /** What is looked for in the tool's calls and results. */
+  toolCallChecks?: ToolCallChecks;
 }
 
 export class Tool extends Resource {
@@ -700,8 +768,20 @@ export class Tool extends Resource {
     props: ToolProps,
   ) {
     super(project, logicalId);
+    const settings = { authGate: props.authGate && authGateSettings(props.authGate), disclosure: props.disclosure, toolCallChecks: props.toolCallChecks };
+    const old = oldToolSettings(settings).length > 0;
+    refuse(`Tool ${logicalId}${old ? ' ' : ': '}`, toolSettingProblems(settings));
     if (props.authGate) checkAuthGate(logicalId, props.authGate);
     this.props = props.tool ? { ...props, tool: withEnvelopeFlags(logicalId, props.tool) } : props;
+  }
+  /** @internal `authGate`, `disclosure` and `toolCallChecks` as the manifest has them; only those that are set. */
+  protection(): Record<string, unknown> {
+    const { authGate, disclosure, toolCallChecks } = this.props;
+    return {
+      ...(authGate ? { authGate: authGateSettings(authGate) } : {}),
+      ...(disclosure ? { disclosure: byLogicalId(disclosure) } : {}),
+      ...(toolCallChecks ? { toolCallChecks: byLogicalId(toolCallChecks) } : {}),
+    };
   }
   override dependencies(): string[] {
     const verifier = refId(this.props.authGate?.verifierTool);
@@ -720,6 +800,8 @@ export interface SavedMethodToolOptions {
   /** Any other tool settings (`tags`, `invokableBy`...). `skipExecutionHistory`, `invokableBy` and `runAs` are written to `toolConfig`. */
   tool?: Record<string, unknown>;
   authGate?: AuthGate;
+  disclosure?: ToolDisclosure;
+  toolCallChecks?: ToolCallChecks;
 }
 
 interface SavedMethodSpec {
@@ -753,6 +835,8 @@ function savedMethodTool(spec: SavedMethodSpec, project: Project, logicalId: str
     ...(o.name ? { name: o.name } : {}),
     ...(o.description ? { description: o.description } : {}),
     ...(o.authGate ? { authGate: o.authGate } : {}),
+    ...(o.disclosure ? { disclosure: o.disclosure } : {}),
+    ...(o.toolCallChecks ? { toolCallChecks: o.toolCallChecks } : {}),
     tool: (() => { const t = withEnvelopeFlags(logicalId, o.tool) ?? {}; return { ...t, toolConfig: { ...((t.toolConfig as Record<string, unknown> | undefined) ?? {}), toolType: spec.toolType, config }, arguments: args }; })(),
   });
 }
@@ -782,16 +866,36 @@ export function chargeSavedMethodTool(project: Project, logicalId: string, optio
 /** `small`, `large`, or a model slug from the catalog. */
 export type AgentModel = 'small' | 'large' | (string & {});
 
+/** One of an agent's tools, with what this agent may do with it. */
+export interface AgentTool {
+  tool: Ref<Tool>;
+  /**
+   * `ALLOWED` unless set. It counts as soon as it is deployed, also when the agent's firewall is off. Left out, what is set in the
+   * tenant stays; taken out of a project that had it, the tool is allowed again.
+   */
+  permission?: ToolPermission | Placeholder;
+}
+
+/** The tool of an entry in an agent's `tools`. */
+export function agentTool(entry: Ref<Tool> | AgentTool): AgentTool {
+  // By what it has, not by its class: a project can load its own copy of this package.
+  return typeof entry === 'object' && 'tool' in entry ? entry : { tool: entry };
+}
+
 export interface AgentProps {
   name?: string;
   /** What the agent is told to do. */
   instructions?: string;
   /** `small` (the default), `large`, or a model slug from the catalog. */
   model?: AgentModel;
-  /** Tools the agent can call. */
-  tools?: Ref<Tool>[];
-  /** The agent's firewall: a FirewallPolicy, or its settings (a policy named `<agent>Firewall` is made for you). */
-  firewall?: Ref<FirewallPolicy> | { name?: string; policy: Record<string, unknown> };
+  /** Tools the agent can call, each a tool or `{ tool, permission }`. */
+  tools?: Array<Ref<Tool> | AgentTool>;
+  /**
+   * The agent's firewall config: everything it checks, limits and asks for. See {@link AgentFirewall}. Left out, the project doesn't
+   * manage it, and what is set in the tenant stays. Taken out of a project that had it, it is deleted, and nothing is checked for this
+   * agent.
+   */
+  firewall?: AgentFirewall;
   /** Memory settings, passed to the platform as the agent's `memory`. */
   memory?: boolean | Record<string, unknown>;
   /** The first thing the agent says (voice and chat). */
@@ -805,8 +909,6 @@ export interface AgentProps {
   mcpServer?: Ref<McpServer>;
   /** Knowledge table the agent grounds on. */
   table?: Ref<Table>;
-  /** The same as `firewall` with a FirewallPolicy. */
-  firewallPolicy?: Ref<FirewallPolicy>;
 }
 
 /** The platform's names for the two built-in model sizes. */
@@ -839,21 +941,16 @@ function shorthandSettings(p: AgentProps): Record<string, unknown> {
 export class Agent extends Resource {
   readonly kind = 'Agent' as const;
   readonly props: AgentProps;
+  /** The firewall config as the manifest has it; undefined when the project doesn't manage it. */
+  readonly firewall: Record<string, unknown> | undefined;
   constructor(project: Project, logicalId: string, props: AgentProps = {}) {
     super(project, logicalId);
     if (props.maxIterations !== undefined && !(Number.isInteger(props.maxIterations) && props.maxIterations >= 1)) {
       throw new Error(`Agent ${logicalId}: maxIterations must be a whole number, at least 1.`);
     }
-    let firewallPolicy = props.firewallPolicy;
-    if (props.firewall !== undefined) {
-      const f = props.firewall;
-      const policy = typeof f === 'string' || f instanceof FirewallPolicy ? f : new FirewallPolicy(project, `${logicalId}Firewall`, f);
-      if (firewallPolicy !== undefined && refId(firewallPolicy) !== refId(policy)) {
-        throw new Error(`Agent ${logicalId}: firewall and firewallPolicy name different policies. Use one.`);
-      }
-      firewallPolicy = policy;
-    }
-    this.props = { ...props, ...(firewallPolicy !== undefined ? { firewallPolicy } : {}) };
+    if ('firewallPolicy' in props) throw new Error(`Agent ${logicalId}: ${FIREWALL_POLICY_GONE}`);
+    this.firewall = props.firewall === undefined ? undefined : firewallConfig(`Agent ${logicalId}`, props.firewall, false);
+    this.props = props;
   }
 
   /** The agent's settings as deployed: the shorthand, then `agent` on top. */
@@ -867,9 +964,12 @@ export class Agent extends Resource {
   }
 
   override dependencies(): string[] {
+    const named = firewallReferences(this.firewall);
     return [
-      ...(refIds(this.props.tools) ?? []),
-      ...[this.props.mcpServer, this.props.table, this.props.firewallPolicy].map(refId).filter((x): x is string => !!x),
+      ...(this.props.tools ?? []).map((t) => refId(agentTool(t).tool)!),
+      ...[this.props.mcpServer, this.props.table].map(refId).filter((x): x is string => !!x),
+      ...named.tools,
+      ...named.mcpServers,
     ];
   }
 }
@@ -1195,7 +1295,9 @@ export interface PhoneNumberRequirement {
 }
 
 /** Your own agent over a websocket. `authSecret` names a SecretRef sent as the first message's `auth`. */
-export type PhoneExternalAgent = Omit<ExternalAgentRouting, 'authSecretName'> & {
+export type PhoneExternalAgent = Omit<ExternalAgentRouting, 'authSecretName' | 'firewallId' | 'firewall'> & {
+  /** Whose firewall config checks the calls: an `ExternalAgent` of this project, or the `firewallId` of another one in the company. */
+  firewallId?: ExternalAgent | string;
   /** An Autessa Secret by name. */
   authSecretName?: string;
   /** A SecretRef in this project (written as `authSecretRef`). */
@@ -1234,12 +1336,16 @@ export class PhoneNumber extends Resource {
     }
     const ext = props.routing && 'externalAgent' in props.routing ? props.routing.externalAgent : undefined;
     if (ext && ext.authSecret && ext.authSecretName) throw new Error(`PhoneNumber ${logicalId}: use authSecret or authSecretName, not both.`);
+    if (ext && (ext as { firewall?: unknown }).firewall) {
+      throw new Error(`PhoneNumber ${logicalId}: firewall is gone. Set firewallId instead: the ExternalAgent whose firewall config checks the calls.`);
+    }
   }
   override dependencies(): string[] {
     const r = this.props.routing;
     if (!r) return [];
     if ('agent' in r) return [refId(r.agent)!];
-    return r.externalAgent.authSecret ? [refId(r.externalAgent.authSecret)!] : [];
+    const { authSecret, firewallId } = r.externalAgent;
+    return [...(authSecret ? [refId(authSecret)!] : []), ...(firewallId instanceof ExternalAgent ? [firewallId.logicalId] : [])];
   }
 }
 
@@ -1438,30 +1544,80 @@ export class UpgradeStep extends Resource {
   }
 }
 
-/** The settings Autessa accepts in a firewall policy. Anything else is refused at deploy, so `build` refuses it first. */
-export const FIREWALL_POLICY_SETTINGS = [
-  'agentSetting', 'anomaly', 'callerId', 'challenge', 'checkToolResults', 'disclosure', 'egressAllowlist', 'failMode',
-  'injectionThreshold', 'judgeEnabled', 'maxRowsReadPerRun', 'mode', 'profile', 'rules', 'safeReply', 'scanEveryToolCall', 'sensitiveDataOut',
-  'session', 'socialEngineering', 'toolAllowlist', 'toolDefinitions', 'toolResults', 'voiceAuthenticity', 'watermark', 'wordOfDay',
-] as const;
+// ---------------------------------------------------------------- External agents and company-wide settings
 
-export class FirewallPolicy extends Resource {
-  readonly kind = 'FirewallPolicy' as const;
+export interface ExternalAgentProps {
+  /** Its name in Autessa. Default the logicalId. An Autessa agent of the company can't have the same one. */
+  name?: string;
+  /** Its firewall config. Left out, every setting has its default: it only records. */
+  firewall?: AgentFirewall;
+}
+
+/**
+ * An agent that runs in your own app, with its firewall config. Autessa makes its `firewallId` the first time it is deployed, and it
+ * stays the same after that, also when you rename the agent here. Your app sends it with every check.
+ *
+ *   const voiceBot = new ExternalAgent(project, 'VoiceBot', { name: 'Voice bot', firewall: { userInputs: { promptInjection: 'BLOCK' } } });
+ *   new PhoneNumber(project, 'MainLine', { number: '+12065550100', routing: { externalAgent: { url, mode: 'AUDIO', firewallId: voiceBot } } });
+ *
+ * In a tool or an app's files, write `{{ref:VoiceBot}}` where you need the `firewallId`. Taken out of the project, a deploy with prune
+ * deletes it: checks with its `firewallId` are refused, and calls to phone numbers connected to it come through unchecked.
+ */
+export class ExternalAgent extends Resource {
+  readonly kind = 'ExternalAgent' as const;
+  /** The firewall config as the manifest has it. */
+  readonly firewall: Record<string, unknown>;
   constructor(
     project: Project,
     logicalId: string,
-    /** `policy` holds the policy settings (rules, modes, limits); see FIREWALL_POLICY_SETTINGS for the names. */
-    readonly props: { name?: string; policy: Record<string, unknown> },
+    readonly props: ExternalAgentProps = {},
   ) {
     super(project, logicalId);
-    const known = new Set<string>(FIREWALL_POLICY_SETTINGS);
-    const unknown = Object.keys(props.policy ?? {}).filter((k) => !known.has(k));
-    if (unknown.length) {
-      throw new Error(
-        `FirewallPolicy ${logicalId}: ${unknown.map((k) => `"${k}"`).join(', ')} isn't a firewall setting. ` +
-          `Use: ${FIREWALL_POLICY_SETTINGS.join(', ')}. To block prompt injection, set injectionThreshold and add a BLOCK rule on injection.score.`,
-      );
-    }
+    if ('firewallId' in props) throw new Error(`ExternalAgent ${logicalId}: Autessa makes the firewallId. Use {{ref:${logicalId}}} where you need it.`);
+    if (props.name !== undefined && (!props.name.trim() || props.name.length > 120)) throw new Error(`ExternalAgent ${logicalId}: name must be 1 to 120 characters.`);
+    this.firewall = firewallConfig(`ExternalAgent ${logicalId}`, props.firewall ?? {}, true);
+  }
+
+  /** What the deploy fills in with the agent's `firewallId`: `{{ref:<logicalId>}}`. */
+  get firewallId(): string {
+    return this.idRef;
+  }
+
+  override dependencies(): string[] {
+    return [];
+  }
+}
+
+/** The people in `duressWord.alsoAlert` are named by email. */
+export type CompanyFirewallSettingsProps = Settings<ManifestV2_companyFirewallSettings>;
+
+/**
+ * The Company Firewall Settings: how people verify who they are, for every agent in the company. One per project, and only a
+ * company admin can deploy them. A setting that isn't here has its default. A passphrase itself is never here: add it in Autessa, and give
+ * its name in `passphrase`. An agent leaves out a way that doesn't fit it with `verification.skipMethods` in its `firewall`.
+ *
+ *   new CompanyFirewallSettings(project, 'Security', { wordOfTheDay: { status: 'ON', timeZone: 'America/New_York' }, methods: ['AUTHENTICATOR_CODE', 'WORD_OF_THE_DAY'] });
+ *
+ * Taken out of the project, a deploy with prune puts every setting back to its default, unless the company had them before the project.
+ */
+export class CompanyFirewallSettings extends Resource {
+  readonly kind = 'CompanyFirewallSettings' as const;
+  constructor(
+    project: Project,
+    logicalId: string,
+    readonly props: CompanyFirewallSettingsProps,
+  ) {
+    super(project, logicalId);
+    refuse(`CompanyFirewallSettings ${logicalId}: `, companyFirewallProblems(props));
+    const other = project.resources.find((r) => r.kind === this.kind && r !== this);
+    if (other) throw new Error(`CompanyFirewallSettings ${logicalId}: the project has them already, as ${other.logicalId}. A company has one set of them.`);
+  }
+}
+
+/** @deprecated Gone: each agent has its own firewall config, `firewall` on the `Agent`. Making one throws. */
+export class FirewallPolicy {
+  constructor(..._args: unknown[]) {
+    throw new Error(FIREWALL_POLICY_GONE);
   }
 }
 

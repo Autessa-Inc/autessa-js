@@ -71,18 +71,8 @@ export {
 export type * from './generated/models';
 export type { paths, components, operations } from './generated/openapi';
 export type {
-  FirewallToolDefinition,
-  ToolDefinitionFindingKind,
-  FirewallProfile,
-  FirewallTimings,
-  FirewallFindingDetail,
-  FirewallAnomalySignal,
-  FirewallDisclosureSignal,
-  FirewallToolPin,
-  FirewallToolPinList,
   RedactEvidence,
   RedactEvidenceStatus,
   RedactEvidenceSignature,
   RedactEvidenceVerification,
-  SimulationLanguageRow,
 } from './preview';

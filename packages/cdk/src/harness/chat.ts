@@ -180,7 +180,7 @@ export async function openDeployedChat(opts: DeployedChatOptions): Promise<Deplo
   }
   const credentialSource = target.deployKeyEnv && env[target.deployKeyEnv] ? target.deployKeyEnv : 'AUTESSA_DEPLOY_KEY';
 
-  // The agent's entry exactly as the deploy sends it, with the stage's variable values and firewall setting.
+  // The agent's entry exactly as the deploy sends it, its firewall config included, with the stage's variable values.
   const { input } = await loadForHarness({ projectDir, stage: opts.stage, lenientStubs: true });
   const backend = new Backend(input, nodeHost);
   let logicalId: string;
@@ -192,7 +192,6 @@ export async function openDeployedChat(opts: DeployedChatOptions): Promise<Deplo
   const manifest = input.manifest as Record<string, any>;
   const entry = ((manifest['resources']?.['agents'] ?? []) as Array<Record<string, unknown>>).find((a) => a['logicalId'] === logicalId);
   if (!entry) throw new ChatSetupError(`No agent "${opts.agent}" in this project.`);
-  const firewall = ((manifest['firewallPolicies'] ?? []) as Array<Record<string, unknown>>).find((f) => f['agent'] === logicalId)?.['setting'];
 
   const baseUrl = (opts.baseUrl ?? env['AUTESSA_BASE_URL'] ?? DEFAULT_BASE_URL).replace(/\/+$/, '');
   const client = new AutessaClient({
@@ -207,7 +206,6 @@ export async function openDeployedChat(opts: DeployedChatOptions): Promise<Deplo
       stage: target.stage,
       agent: entry,
       variables: backend.variableValues(),
-      ...(firewall !== undefined ? { firewall } : {}),
     });
   } catch (e) {
     throw new ChatSetupError(deployedError(e, opts.stage));

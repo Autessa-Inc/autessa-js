@@ -101,7 +101,7 @@ A deploy that widens access, like this grant, stops after the preview until you 
 | `dev` | Serves the project's apps locally with sample data |
 | `build` | Writes `.autessa/manifest.json` and `.autessa/files/` (add `.autessa/` to `.gitignore`) |
 | `diff --stage X` | Shows what a deploy would change. Marks **WIDENS ACCESS**, **WILL PURCHASE**, **ADOPT** and **DELETES DATA** |
-| `deploy --stage X` | Applies the project, waits for it to finish, then names the agents to publish again so they run the changed tools |
+| `deploy --stage X` | Applies the project, waits for it to finish, then names the agents to publish again so they run the changed tools. What you took out of the project stays, unless you add `--prune` |
 | `rollback --stage X` | Goes back to the previous deployment |
 | `remove --stage X` | Removes the whole project from the stage: previews every step (**DELETES DATA** on tables deleted with their rows), asks you to type the project's name (or `--confirm <project>`), then removes it |
 | `pull --stage X` | Exports a tenant into project files |
@@ -127,7 +127,7 @@ console.log(renderDiffMarkdown(preview.target.label, preview.target.tenant, prev
 | Java (Maven) | `com.autessa:autessa-cdk` and the plugin `com.autessa:autessa-cdk-maven-plugin` | `mvn autessa-cdk:diff -Dautessa.stage=dev`, then `mvn autessa-cdk:deploy -Dautessa.stage=dev` |
 | Java (Gradle) | `id("com.autessa.cdk") version "0.2.1"` and `com.autessa:autessa-cdk` | `gradle autessaDiff -Pautessa.stage=dev`, then `gradle autessaDeploy -Pautessa.stage=dev` |
 
-Docs per language: [Python](https://github.com/Autessa-Inc/autessa-python/tree/main/packages/autessa-cdk), [TypeScript](https://github.com/Autessa-Inc/autessa-js/tree/main/packages/cdk), [Java](https://github.com/Autessa-Inc/autessa-java/tree/main/autessa-cdk). A complete project to start from: [autessa-cdk-sample](https://github.com/Autessa-Inc/autessa-cdk-sample). In CI: [autessa-deploy-action](https://github.com/Autessa-Inc/autessa-deploy-action) for TypeScript and Java projects; for Python, run the two commands above in your workflow.
+Docs per language: [Python](https://github.com/Autessa-Inc/autessa-python/tree/main/packages/autessa-cdk), [TypeScript](https://github.com/Autessa-Inc/autessa-js/tree/main/packages/cdk), [Java](https://github.com/Autessa-Inc/autessa-java/tree/main/autessa-cdk). A complete project to start from: [autessa-cdk-sample](https://github.com/Autessa-Inc/autessa-cdk-sample). In CI: [autessa-deploy-action](https://github.com/Autessa-Inc/autessa-deploy-action) for TypeScript and Java projects; for Python, run the two commands above in your workflow, `deploy` with `--yes`.
 
 ## License
 

@@ -8,18 +8,20 @@ import type {
   Agent,
   ApiKeyScope,
   App,
-  FirewallPolicy,
   Grant,
   Manager,
   McpServer,
   AppKey,
-  AuthGate,
   Content,
+  ExternalAgent,
   ExternalConnector,
+  CompanyFirewallSettings,
   PhoneNumber,
   Project,
 } from './constructs';
+import { firewallProblems } from './harness/core/firewall';
 import {
+  agentTool,
   refId,
   _refIds as refIds,
   APP_CAPABILITIES,
@@ -105,7 +107,7 @@ function contentType(path: string): string {
 }
 
 /** Kinds the deploy API applies itself: they aren't bundle resources, so they have no dependency entry. */
-const NO_DEPENDENCY_ENTRY = new Set(['Trigger', 'Grant', 'Role', 'Team', 'RowLevelSecurity', 'ApiKeyScope', 'AppKey', 'Content', 'UpgradeStep', 'LiveCount', 'ChangeLog', 'Archive', 'BucketFeed', 'Check', 'UploadTable', 'NotifyTarget', 'Metric', 'Alarm']);
+const NO_DEPENDENCY_ENTRY = new Set(['Trigger', 'Grant', 'Role', 'Team', 'RowLevelSecurity', 'ApiKeyScope', 'AppKey', 'Content', 'UpgradeStep', 'LiveCount', 'ChangeLog', 'Archive', 'BucketFeed', 'Check', 'UploadTable', 'NotifyTarget', 'Metric', 'Alarm', 'ExternalAgent', 'CompanyFirewallSettings']);
 
 export function hashBytes(bytes: Uint8Array): string {
   return `sha256:${createHash('sha256').update(bytes).digest('hex')}`;
@@ -220,12 +222,8 @@ function compact<T extends Record<string, unknown>>(o: T): T {
 
 type Json = Record<string, unknown>;
 
-function authGateEntry({ verifierTool, ...gate }: AuthGate): Json {
-  return compact({ enabled: true, ...gate, verifierToolId: refId(verifierTool) });
-}
-
 /** Resource lists the deploy API applies, in manifest order. */
-const RESOURCE_KINDS = ['secretRefs', 'tables', 'types', 'tools', 'agents', 'managers', 'scheduledEvents', 'webhooks', 'mcpServers', 'externalConnectors', 'phoneNumbers', 'appKeys', 'workQueues', 'content', 'upgradeSteps', 'liveCounts', 'changeLogs', 'bucketFeeds', 'checks', 'uploadTables', 'notifyTargets', 'metrics', 'alarms', 'archives'] as const;
+const RESOURCE_KINDS = ['secretRefs', 'tables', 'types', 'tools', 'agents', 'managers', 'scheduledEvents', 'webhooks', 'mcpServers', 'externalConnectors', 'phoneNumbers', 'appKeys', 'workQueues', 'content', 'upgradeSteps', 'liveCounts', 'changeLogs', 'bucketFeeds', 'checks', 'uploadTables', 'notifyTargets', 'metrics', 'alarms', 'archives', 'externalAgents', 'companyFirewallSettings'] as const;
 type ResourceLists = Record<(typeof RESOURCE_KINDS)[number], Json[]>;
 
 const TRIGGER_EVENTS: Record<string, string> = { ROW_INSERTED: 'INSERT', ROW_UPDATED: 'UPDATE', ROW_DELETED: 'DELETE', ROW_CHANGED: 'ANY' };
@@ -373,8 +371,8 @@ function phoneNumberEntry(n: PhoneNumber): Json {
   let routing: Json | undefined;
   if (p.routing && 'agent' in p.routing) routing = { agentRef: refId(p.routing.agent) };
   else if (p.routing) {
-    const { authSecret, ...ext } = p.routing.externalAgent;
-    routing = { externalAgent: compact({ ...ext, authSecretRef: refId(authSecret) }) };
+    const { authSecret, firewallId, ...ext } = p.routing.externalAgent;
+    routing = { externalAgent: compact({ ...ext, firewallId: typeof firewallId === 'object' ? firewallId.firewallId : firewallId, authSecretRef: refId(authSecret) }) };
   }
   return compact({
     logicalId: n.logicalId,
@@ -403,7 +401,7 @@ function squash(logicalId: string): string {
 }
 
 /** What a project can name with `{{ref:...}}`. */
-const REFERABLE_KINDS = ['tables', 'tools', 'agents', 'managers', 'scheduledEvents', 'webhooks', 'mcpServers', 'externalConnectors', 'workQueues'];
+const REFERABLE_KINDS = ['tables', 'tools', 'agents', 'managers', 'scheduledEvents', 'webhooks', 'mcpServers', 'externalConnectors', 'workQueues', 'externalAgents'];
 const REF_TOKEN = /\{\{\s*ref:([A-Za-z][A-Za-z0-9_.-]*)\s*\}\}/g;
 
 /** The logicalIds a text's `{{ref:...}}` tokens name. */
@@ -427,7 +425,7 @@ function checkReferences(manifest: ManifestV2, files: BuildFile[]): void {
   const problems: string[] = [];
   const check = (where: string, text: string): void => {
     for (const name of referencesIn(text)) {
-      if (!known.has(name)) problems.push(`${where} names {{ref:${name}}}, which is not a project table, tool, agent, manager, schedule, webhook, MCP server, work queue or app.`);
+      if (!known.has(name)) problems.push(`${where} names {{ref:${name}}}, which is not a project table, tool, agent, external agent, manager, schedule, webhook, MCP server, work queue or app.`);
     }
   };
   for (const t of m.resources?.['tools'] ?? []) {
@@ -540,7 +538,7 @@ export const WORK_QUEUE_GRANT_REFUSAL = (id: string): string =>
   `A grant names work queue "${id}". Work queues have no sharing: anyone in the company may add work to one, and each item runs as the person who added it, so grant USE on the tools its items run instead.`;
 
 /** Resource kinds that have no sharing, so no grant may name them. */
-const UNSHARED_KINDS = ['content', 'upgradeSteps', 'liveCounts', 'changeLogs', 'bucketFeeds', 'checks', 'uploadTables', 'notifyTargets', 'metrics', 'alarms', 'archives'];
+const UNSHARED_KINDS = ['content', 'upgradeSteps', 'liveCounts', 'changeLogs', 'bucketFeeds', 'checks', 'uploadTables', 'notifyTargets', 'metrics', 'alarms', 'archives', 'externalAgents', 'companyFirewallSettings'];
 /** Why the deploy API refuses a level on a secretRef: Secrets are shared for use, or for Reveal on a revealable one. */
 const SECRET_GRANT_LEVELS = 'Secrets are shared for use: give USE, or REVEAL on a secret marked revealable. Manage a secret in Autessa.';
 /** Why the deploy API refuses a level on an app key, which is use-only. */
@@ -551,8 +549,8 @@ const REVEAL_ONLY_SECRETS = 'REVEAL is only for secretRefs.';
 /**
  * Why the deploy API would refuse a grant of `level` on resource `id` of `kind`, or undefined. A secretRef takes VIEW or
  * USE (READ and WRITE are the same: Use) or REVEAL; an app key takes VIEW or USE; REVEAL is only for secretRefs; and
- * content, upgrade steps, live counts, change logs, bucket feeds, checks, upload tables, notify targets, metrics and
- * alarms have no sharing. Whether a secret is sealed is known only in the tenant: the deploy preview refuses REVEAL on one.
+ * content, upgrade steps, live counts, change logs, bucket feeds, checks, upload tables, notify targets, metrics, alarms,
+ * external agents and Company Firewall Settings have no sharing. Whether a secret is sealed is known only in the tenant: the deploy preview refuses REVEAL on one.
  */
 function grantRefusal(id: string, kind: string | undefined, level: unknown): string | undefined {
   if (kind !== undefined && UNSHARED_KINDS.includes(kind)) {
@@ -572,6 +570,12 @@ function checkGrants(manifest: ManifestV2): void {
   const problems = (m.permissions?.grants ?? [])
     .map((g) => grantRefusal(String(g['resource']), kindOf.get(String(g['resource'])), g['level']))
     .filter((p): p is string => p !== undefined);
+  if (problems.length) throw new Error(problems.join(' '));
+}
+
+/** Refuses what the deploy API would about the firewall, in the same words. */
+function checkFirewall(manifest: ManifestV2): void {
+  const problems = firewallProblems(manifest);
   if (problems.length) throw new Error(problems.join(' '));
 }
 
@@ -748,10 +752,8 @@ export function projectToManifest(project: Project, projectDir: string, opts: Bu
   const r = Object.fromEntries(RESOURCE_KINDS.map((k) => [k, [] as Json[]])) as ResourceLists;
   const apps: Json[] = [];
   const permissions = { roles: [] as Json[], teams: [] as Json[], grants: [] as Json[], rowLevelSecurity: [] as Json[], apiKeyScopes: [] as Json[], roleOnlyTables: [] as string[] };
-  const firewallPolicies: Json[] = [];
   const deps: Record<string, string[]> = {};
   const triggersByTable = new Map<string, Trigger[]>();
-  const policiesUsed = new Set<string>();
 
   for (const res0 of project.resources) {
     if (res0.kind === 'Trigger') {
@@ -800,7 +802,6 @@ export function projectToManifest(project: Project, projectDir: string, opts: Bu
       const res = res0 as Tool;
       const p = res.props;
       const f = p.source ? files.add(resolve(projectDir, p.source), p.source) : undefined;
-      const gate = p.authGate;
       // Autessa stores a tool's inputs as `arguments`; inputSchema alone deploys a tool an agent can't call.
       const args = p.inputSchema && !(p.tool && 'arguments' in p.tool) ? toolArguments(p.inputSchema) : undefined;
       r.tools.push(compact({
@@ -808,7 +809,7 @@ export function projectToManifest(project: Project, projectDir: string, opts: Bu
         tool: compact({
           name: p.name ?? res.logicalId, description: p.description, inputSchema: p.inputSchema, outputSchema: p.outputSchema,
           ...(args ? { arguments: args } : {}), ...(p.tool ?? {}),
-          authGate: gate ? authGateEntry(gate) : undefined,
+          ...res.protection(),
         }),
         source: f ? { path: f.path, hash: f.hash } : undefined,
         connectorRefs: p.connectors?.length ? refIds(p.connectors) : undefined,
@@ -816,18 +817,12 @@ export function projectToManifest(project: Project, projectDir: string, opts: Bu
     } else if (res0.kind === 'Agent') {
       const res = res0 as Agent;
       const p = res.props;
-      const policy = refId(p.firewallPolicy);
-      if (policy) {
-        const fp = project.find(policy);
-        if (!fp || fp.kind !== 'FirewallPolicy') throw new Error(`Agent ${res.logicalId}: firewallPolicy "${policy}" is not a FirewallPolicy in the project.`);
-        policiesUsed.add(policy);
-        firewallPolicies.push({ logicalId: `${policy}.${res.logicalId}`, agent: res.logicalId, setting: (fp as FirewallPolicy).props.policy });
-      }
       // The agent's own `tools` is what attaches them: each toolId is swapped for the real id at deploy.
-      const toolRefs = refIds(p.tools);
+      const tools = p.tools?.map(agentTool).map(({ tool, permission }) => compact({ toolId: refId(tool)!, permission }));
+      const toolRefs = tools?.map((t) => t.toolId);
       // The deploy reads the agent's name from `agent`; a top-level name is ignored.
-      const agent = { name: p.name ?? res.logicalId, ...(res.settings() ?? {}), ...(toolRefs?.length ? { tools: toolRefs.map((toolId) => ({ toolId })) } : {}) };
-      r.agents.push(compact({ logicalId: res.logicalId, agent, toolRefs, mcpServerRef: refId(p.mcpServer), autessaDbTableRef: refId(p.table) }));
+      const agent = { name: p.name ?? res.logicalId, ...(res.settings() ?? {}), ...(tools?.length ? { tools } : {}) };
+      r.agents.push(compact({ logicalId: res.logicalId, agent, toolRefs, mcpServerRef: refId(p.mcpServer), autessaDbTableRef: refId(p.table), firewall: res.firewall }));
     } else if (res0.kind === 'Manager') {
       const res = res0 as Manager;
       // The deploy reads the name and the agents from `manager`; a top-level name is ignored.
@@ -933,8 +928,11 @@ export function projectToManifest(project: Project, projectDir: string, opts: Bu
       }));
     } else if (res0.kind === 'PhoneNumber') {
       r.phoneNumbers.push(phoneNumberEntry(res0 as PhoneNumber));
-    } else if (res0.kind === 'FirewallPolicy') {
-      // Written per agent that uses it (firewallPolicies[].setting).
+    } else if (res0.kind === 'ExternalAgent') {
+      const a = res0 as ExternalAgent;
+      r.externalAgents.push({ logicalId: a.logicalId, name: a.props.name ?? a.logicalId, firewall: a.firewall });
+    } else if (res0.kind === 'CompanyFirewallSettings') {
+      r.companyFirewallSettings.push({ logicalId: res0.logicalId, settings: (res0 as CompanyFirewallSettings).props as Json });
     } else if (res0.kind === 'SecretRef') {
       const res = res0 as SecretRef;
       r.secretRefs.push(compact({ logicalId: res.logicalId, name: res.props.name, description: res.props.description }));
@@ -946,11 +944,6 @@ export function projectToManifest(project: Project, projectDir: string, opts: Bu
       permissions.grants.push((res0 as Grant).toManifest());
     } else if (res0.kind === 'ApiKeyScope') {
       permissions.apiKeyScopes.push((res0 as ApiKeyScope).toManifest());
-    }
-  }
-  for (const res0 of project.resources) {
-    if (res0.kind === 'FirewallPolicy' && !policiesUsed.has(res0.logicalId)) {
-      warn(`FirewallPolicy ${res0.logicalId} is not used by any agent, so it is not deployed. Set it as an agent's firewallPolicy.`);
     }
   }
 
@@ -965,7 +958,6 @@ export function projectToManifest(project: Project, projectDir: string, opts: Bu
     resourceDependencies: Object.keys(deps).length ? deps : undefined,
     apps: apps.length ? apps : undefined,
     permissions: Object.values(permissions).some((v) => v.length) ? Object.fromEntries(Object.entries(permissions).filter(([, v]) => v.length)) : undefined,
-    firewallPolicies: firewallPolicies.length ? firewallPolicies : undefined,
     variables: Object.keys(variables).length ? variables : undefined,
     files: refs.length ? refs : undefined,
   }) as unknown as ManifestV2;
@@ -973,6 +965,7 @@ export function projectToManifest(project: Project, projectDir: string, opts: Bu
   checkTeams(manifest);
   checkGrants(manifest);
   checkAppCapabilities(manifest);
+  checkFirewall(manifest);
   checkReferences(manifest, list);
   checkProjectMetrics(manifest);
   checkUploadKeyRoles(manifest);
@@ -1083,6 +1076,7 @@ export function yamlToManifest(doc: Record<string, unknown>, projectDir: string,
   checkTeams(manifest);
   checkGrants(manifest);
   checkAppCapabilities(manifest);
+  checkFirewall(manifest);
   checkReferences(manifest, list);
   checkProjectMetrics(manifest);
   checkUploadKeyRoles(manifest);

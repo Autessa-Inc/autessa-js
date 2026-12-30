@@ -1,4 +1,4 @@
-import { type AutessaClient, AutessaError, PermissionError, env, type SessionStartResponse } from '@autessa/core';
+import { type AutessaClient, AutessaError, PermissionError, RateLimitError, env, type SessionStartResponse } from '@autessa/core';
 import { checkConversationId } from './conversation';
 import { failModeApplies } from './decision';
 
@@ -39,6 +39,8 @@ export class FirewallSessions {
   constructor(
     private readonly client: AutessaClient,
     private readonly options: FirewallSessionOptions = {},
+    /** The longest to wait for a new id, retries included. */
+    private readonly timeoutMs: number = client.timeoutMs,
   ) {}
 
   /**
@@ -58,8 +60,9 @@ export class FirewallSessions {
       try {
         return await this.start(key, conversationId, subjectId);
       } catch (err) {
-        if (!failModeApplies(err) || now >= kept.expiresAt) throw err;
-        this.kept.set(key, kept); // Autessa can't be reached, and the old id still works
+        const later = failModeApplies(err) || err instanceof RateLimitError;
+        if (!later || now >= kept.expiresAt) throw err;
+        this.kept.set(key, kept); // no new one right now, and the old id still works
         return kept.id;
       }
     }
@@ -111,7 +114,7 @@ export class FirewallSessions {
         conversationId,
         ...(subjectId ? { subjectId } : {}),
         ...(this.options.environment ? { environment: this.options.environment } : {}),
-      });
+      }, { timeoutMs: this.timeoutMs, totalTimeoutMs: this.timeoutMs });
     } catch (err) {
       if (err instanceof PermissionError && !err.code.startsWith('SESSION_')) {
         throw new PermissionError({

@@ -5,7 +5,7 @@ import type { InspectResponse } from '../src/index';
 import { mockFetch, noSleep, TEST_KEY, type MockResponse } from '../../core/test/mockFetch';
 
 const make = (mock: ReturnType<typeof mockFetch>) =>
-  new Firewall(new AutessaClient({ apiKey: TEST_KEY, fetch: mock.fetch, sleep: noSleep }));
+  new Firewall(new AutessaClient({ apiKey: TEST_KEY, fetch: mock.fetch, sleep: noSleep }), { firewallId: 'fw_test' });
 
 async function badResponse(response: MockResponse) {
   const err = await make(mockFetch([response])).checkInput('aafs1.test.signed.1.sig', 'hello').then(
@@ -48,6 +48,8 @@ describe('inspect refuses an answer that is not a verdict', () => {
   it('a 200 body with errors throws BAD_RESPONSE, even with an action', async () => {
     await badResponse({ json: { action: 'ALLOW', errors: [{ message: 'upstream failed' }] } });
     await badResponse({ json: { errors: ['nope'] } });
+    await badResponse({ json: { action: 'ALLOW', errors: 'upstream failed' } });
+    await badResponse({ json: { action: 'ALLOW', errors: { message: 'upstream failed' } } });
   });
 
   it('the message names the base URL and leaves out the key and the body', async () => {
@@ -81,46 +83,43 @@ describe('stops() with an action it does not know', () => {
     }
   });
 
-  it('does not stop in monitor mode', () => {
+  it('stops also when it says that nothing is enforced: what the action means is not known', () => {
     for (const phase of phases) {
-      expect(stops({ action: 'QUARANTINE', enforced: false } as unknown as InspectResponse, phase)).toBe(false);
+      expect(stops({ action: 'QUARANTINE', enforced: false } as unknown as InspectResponse, phase)).toBe(true);
     }
   });
 
-  it('withholds every tool when enforced, none in monitor mode', () => {
+  it('withholds every tool', () => {
     const tools = [{ name: 'a' }, { name: 'b' }];
     expect([...withheldToolNames({ action: 'QUARANTINE', enforced: true } as unknown as InspectResponse, tools)]).toEqual(['a', 'b']);
-    expect(withheldToolNames({ action: 'QUARANTINE', enforced: false } as unknown as InspectResponse, tools).size).toBe(0);
   });
 });
 
 describe('stops() with the actions it knows', () => {
   it('behaves as before', () => {
     expect(stops({ action: 'BLOCK' })).toBe(true);
-    expect(stops({ action: 'CHALLENGE' })).toBe(true);
-    expect(stops({ action: 'REQUIRE_APPROVAL' })).toBe(true);
+    expect(stops({ action: 'VERIFY_FIRST' })).toBe(true);
+    expect(stops({ action: 'WAIT_FOR_APPROVAL' })).toBe(true);
     expect(stops({ action: 'ALLOW' })).toBe(false);
-    expect(stops({ action: 'FLAG' })).toBe(false);
+    expect(stops({ action: 'MONITOR' })).toBe(false);
     expect(stops({ action: 'BLOCK', enforced: false })).toBe(false);
   });
 });
 
 describe('a verdict with no action', () => {
-  it('stops when enforced, however the action is missing', () => {
-    for (const v of [{}, { action: undefined }, { action: null }, { action: '' }, { enforced: true }]) {
+  it('stops, however the action is missing', () => {
+    for (const v of [{}, { action: undefined }, { action: null }, { action: '' }, { enforced: true }, { enforced: false }]) {
       expect(stops(v as unknown as InspectResponse)).toBe(true);
     }
   });
 
-  it('does not stop in monitor mode, or when there is no verdict at all', () => {
-    expect(stops({ enforced: false } as unknown as InspectResponse)).toBe(false);
+  it('does not stop when there is no verdict at all', () => {
     expect(stops(null)).toBe(false);
     expect(stops(undefined)).toBe(false);
   });
 
-  it('withholds every tool when enforced, none in monitor mode', () => {
+  it('withholds every tool', () => {
     const tools = [{ name: 'a' }, { name: 'b' }];
     expect([...withheldToolNames({} as InspectResponse, tools)]).toEqual(['a', 'b']);
-    expect(withheldToolNames({ enforced: false } as InspectResponse, tools).size).toBe(0);
   });
 });

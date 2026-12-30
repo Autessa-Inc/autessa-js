@@ -1,0 +1,910 @@
+{
+  "about": "The same project and the same mistakes in every language's CDK, and in the deploy API's tests. test/firewall.test.ts has the project in TypeScript.",
+  "manifest": {
+    "schemaVersion": 2,
+    "project": "support-desk",
+    "metadata": {
+      "name": "support-desk"
+    },
+    "resources": {
+      "tools": [
+        {
+          "logicalId": "CheckCaller",
+          "tool": {
+            "name": "CheckCaller",
+            "toolConfig": {
+              "toolType": "API_CALL",
+              "config": {}
+            }
+          }
+        },
+        {
+          "logicalId": "Pay",
+          "tool": {
+            "name": "Pay",
+            "toolConfig": {
+              "toolType": "API_CALL",
+              "config": {}
+            },
+            "authGate": {
+              "status": "ON",
+              "methods": [
+                "PASSPHRASE",
+                "APP_RECORD"
+              ],
+              "passphrase": "Support team",
+              "verifiedForMinutes": 10,
+              "verifyFields": [
+                {
+                  "name": "pin",
+                  "prompt": "Key in your PIN",
+                  "minDigits": 4,
+                  "maxDigits": 6
+                }
+              ],
+              "subjectArg": "account",
+              "verifierToolId": "CheckCaller"
+            },
+            "disclosure": {
+              "returnsSensitiveData": "YES",
+              "countBy": "DISTINCT_VALUES",
+              "recordPath": "rows[].id",
+              "label": "customers"
+            },
+            "toolCallChecks": {
+              "promptInjectionInResults": "BLOCK",
+              "secretsInToolCalls": "REDACT",
+              "sensitiveDataInToolCalls": {
+                "creditCard": "BLOCK",
+                "ssn": "BLOCK",
+                "bankAccount": "REDACT",
+                "iban": "REDACT",
+                "driversLicense": "MONITOR",
+                "email": "MONITOR",
+                "phone": "OFF",
+                "ipAddress": "OFF"
+              }
+            }
+          }
+        }
+      ],
+      "agents": [
+        {
+          "logicalId": "Helper",
+          "agent": {
+            "name": "Helper",
+            "agentInstructions": "Help.",
+            "tools": [
+              {
+                "toolId": "Pay",
+                "permission": "WAIT_FOR_APPROVAL"
+              },
+              {
+                "toolId": "CheckCaller"
+              }
+            ]
+          },
+          "toolRefs": [
+            "Pay",
+            "CheckCaller"
+          ],
+          "mcpServerRef": "Docs",
+          "firewall": {
+            "status": "ON",
+            "ifACheckCantRun": "BLOCK_SENSITIVE_TOOLS",
+            "blockedResponseText": "Please call us.",
+            "userInputs": {
+              "promptInjection": "BLOCK",
+              "pressureTactics": "MONITOR",
+              "syntheticVoice": "VERIFY_FIRST",
+              "callerId": "MONITOR",
+              "unusualBehavior": "MONITOR"
+            },
+            "aiJudge": {
+              "status": "ON",
+              "checks": [
+                "promptInjection",
+                "pressureTactics"
+              ]
+            },
+            "verification": {
+              "skipMethods": [
+                "WORD_OF_THE_DAY",
+                "PASSPHRASE"
+              ]
+            },
+            "tools": {
+              "defaults": {
+                "permission": "VERIFY_FIRST",
+                "returnsSensitiveData": "UNKNOWN",
+                "verification": {
+                  "methods": [
+                    "AUTHENTICATOR_CODE"
+                  ],
+                  "verifiedForMinutes": 5
+                },
+                "toolCallChecks": {
+                  "promptInjectionInResults": "BLOCK",
+                  "secretsInToolCalls": "BLOCK",
+                  "sensitiveDataInToolCalls": {
+                    "creditCard": "BLOCK",
+                    "ssn": "BLOCK",
+                    "bankAccount": "BLOCK",
+                    "iban": "BLOCK",
+                    "driversLicense": "BLOCK",
+                    "email": "OFF",
+                    "phone": "OFF",
+                    "ipAddress": "OFF"
+                  }
+                },
+                "descriptionChecks": {
+                  "promptInjection": "BLOCK",
+                  "tooMuchAccess": "MONITOR"
+                }
+              },
+              "list": [
+                {
+                  "tool": "search_docs",
+                  "mcpServerId": "Docs",
+                  "recordPath": "results",
+                  "permission": "ALLOWED",
+                  "returnsSensitiveData": "UNKNOWN",
+                  "verification": {
+                    "methods": [
+                      "AUTHENTICATOR_CODE"
+                    ],
+                    "verifiedForMinutes": 5
+                  },
+                  "toolCallChecks": {
+                    "promptInjectionInResults": "BLOCK",
+                    "secretsInToolCalls": "BLOCK",
+                    "sensitiveDataInToolCalls": {
+                      "creditCard": "BLOCK",
+                      "ssn": "BLOCK",
+                      "bankAccount": "BLOCK",
+                      "iban": "BLOCK",
+                      "driversLicense": "BLOCK",
+                      "email": "OFF",
+                      "phone": "OFF",
+                      "ipAddress": "OFF"
+                    }
+                  },
+                  "descriptionChecks": {
+                    "promptInjection": "BLOCK",
+                    "tooMuchAccess": "MONITOR"
+                  }
+                }
+              ]
+            },
+            "data": {
+              "sensitiveRecordLimits": [
+                {
+                  "toolId": "Pay",
+                  "max": 20,
+                  "scope": "PERSON",
+                  "window": "DAY",
+                  "action": "WAIT_FOR_APPROVAL"
+                },
+                {
+                  "tool": "search_docs",
+                  "mcpServerId": "Docs",
+                  "max": 5,
+                  "scope": "CONVERSATION"
+                }
+              ]
+            },
+            "destinations": {
+              "websites": {
+                "allow": "ONLY_LISTED",
+                "list": [
+                  "example.com"
+                ],
+                "ifNotAllowed": "WAIT_FOR_APPROVAL"
+              },
+              "email": {
+                "allow": "ALL_EXCEPT_LISTED",
+                "list": [
+                  "*@example.org"
+                ],
+                "ifNotAllowed": "BLOCK"
+              },
+              "afterReadingSensitiveData": "VERIFY_FIRST"
+            }
+          }
+        }
+      ],
+      "mcpServers": [
+        {
+          "logicalId": "Docs",
+          "name": "Docs",
+          "mcpServerUrl": "https://mcp.example.test"
+        }
+      ],
+      "phoneNumbers": [
+        {
+          "logicalId": "MainLine",
+          "number": "+12065550100",
+          "routing": {
+            "externalAgent": {
+              "url": "wss://agent.example.test/ws",
+              "mode": "AUDIO",
+              "firewallId": "{{ref:VoiceBot}}"
+            }
+          }
+        }
+      ],
+      "externalAgents": [
+        {
+          "logicalId": "VoiceBot",
+          "name": "Voice bot",
+          "firewall": {
+            "status": "ON",
+            "ifACheckCantRun": "BLOCK_SENSITIVE_TOOLS",
+            "blockedResponseText": "Please call us.",
+            "userInputs": {
+              "promptInjection": "BLOCK",
+              "pressureTactics": "MONITOR",
+              "syntheticVoice": "VERIFY_FIRST",
+              "callerId": "MONITOR",
+              "unusualBehavior": "MONITOR"
+            },
+            "aiJudge": {
+              "status": "ON",
+              "checks": [
+                "promptInjection",
+                "pressureTactics"
+              ]
+            },
+            "verification": {
+              "skipMethods": [
+                "WORD_OF_THE_DAY",
+                "PASSPHRASE"
+              ]
+            },
+            "agentResponseChecks": {
+              "secrets": "REDACT",
+              "sensitiveData": {
+                "creditCard": "REDACT",
+                "ssn": "REDACT",
+                "bankAccount": "REDACT",
+                "iban": "REDACT",
+                "driversLicense": "REDACT",
+                "email": "OFF",
+                "phone": "OFF",
+                "ipAddress": "OFF"
+              },
+              "toolLeak": "BLOCK",
+              "policy": {
+                "rules": [
+                  {
+                    "rule": "Never give medical advice.",
+                    "action": "BLOCK"
+                  }
+                ]
+              }
+            },
+            "tools": {
+              "list": [
+                {
+                  "tool": "refund",
+                  "mcpServer": "shop",
+                  "permission": "VERIFY_FIRST"
+                }
+              ]
+            },
+            "data": {
+              "sensitiveRecordLimits": [
+                {
+                  "tool": "refund",
+                  "mcpServer": "shop",
+                  "max": 3,
+                  "scope": "AGENT",
+                  "window": "HOUR",
+                  "action": "MONITOR"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "logicalId": "Plain",
+          "name": "Plain",
+          "firewall": {}
+        }
+      ],
+      "companyFirewallSettings": [
+        {
+          "logicalId": "Security",
+          "settings": {
+            "wordOfTheDay": {
+              "status": "ON",
+              "visibleTo": [
+                "Developer"
+              ],
+              "timeZone": "America/New_York",
+              "dailyReminder": "ON",
+              "duressWord": {
+                "status": "ON",
+                "alsoAlert": [
+                  "{{alertEmail}}"
+                ]
+              }
+            },
+            "methods": [
+              "PASSPHRASE",
+              "AUTHENTICATOR_CODE"
+            ],
+            "passphrase": "Support team",
+            "verifiedForMinutes": 20,
+            "maxAttempts": 5,
+            "lockoutMinutes": 30,
+            "lockoutEnds": "ADMIN_UNLOCKS"
+          }
+        }
+      ]
+    },
+    "resourceDependencies": {
+      "Pay": [
+        "CheckCaller"
+      ],
+      "Helper": [
+        "Pay",
+        "CheckCaller",
+        "Docs"
+      ],
+      "MainLine": [
+        "VoiceBot"
+      ]
+    },
+    "variables": {
+      "alertEmail": {
+        "required": true
+      }
+    }
+  },
+  "mistakes": [
+    {
+      "name": "an unknown choice",
+      "resources": {
+        "agents": [
+          {
+            "logicalId": "Helper",
+            "agent": {
+              "name": "Helper"
+            },
+            "firewall": {
+              "userInputs": {
+                "promptInjection": "STOP"
+              }
+            }
+          }
+        ]
+      },
+      "message": "Agent \"Helper\", firewall: userInputs.promptInjection must be OFF, MONITOR, VERIFY_FIRST, WAIT_FOR_APPROVAL or BLOCK, not \"STOP\"."
+    },
+    {
+      "name": "an old name for a list of websites",
+      "resources": {
+        "agents": [
+          {
+            "logicalId": "Helper",
+            "agent": {
+              "name": "Helper"
+            },
+            "firewall": {
+              "destinations": {
+                "websites": {
+                  "allowed": [
+                    "example.com"
+                  ]
+                }
+              }
+            }
+          }
+        ]
+      },
+      "message": "Agent \"Helper\", firewall: \"destinations.websites.allowed\" isn't a setting. destinations.websites has allow, list, ifNotAllowed."
+    },
+    {
+      "name": "waiting for approval on an external agent's destinations",
+      "resources": {
+        "externalAgents": [
+          {
+            "logicalId": "Bot",
+            "name": "Bot",
+            "firewall": {
+              "destinations": {
+                "websites": {
+                  "allow": "ONLY_LISTED",
+                  "list": [
+                    "example.com"
+                  ],
+                  "ifNotAllowed": "WAIT_FOR_APPROVAL"
+                }
+              }
+            }
+          }
+        ]
+      },
+      "message": "External agent \"Bot\", firewall: destinations.websites.ifNotAllowed can't be WAIT_FOR_APPROVAL on an external agent, because approving needs a company admin who signs in to Autessa. Use VERIFY_FIRST or BLOCK."
+    },
+    {
+      "name": "a setting nobody knows",
+      "resources": {
+        "agents": [
+          {
+            "logicalId": "Helper",
+            "agent": {
+              "name": "Helper"
+            },
+            "firewall": {
+              "verification": {
+                "mode": "ENFORCE"
+              }
+            }
+          }
+        ]
+      },
+      "message": "Agent \"Helper\", firewall: \"verification.mode\" isn't a setting. verification has skipMethods."
+    },
+    {
+      "name": "true where a choice belongs",
+      "resources": {
+        "agents": [
+          {
+            "logicalId": "Helper",
+            "agent": {
+              "name": "Helper"
+            },
+            "firewall": {
+              "status": true
+            }
+          }
+        ]
+      },
+      "message": "Agent \"Helper\", firewall: status must be ON or OFF."
+    },
+    {
+      "name": "a number out of range",
+      "resources": {
+        "agents": [
+          {
+            "logicalId": "Helper",
+            "agent": {
+              "name": "Helper"
+            },
+            "firewall": {
+              "tools": {
+                "defaults": {
+                  "verification": {
+                    "verifiedForMinutes": 5000
+                  }
+                }
+              }
+            }
+          }
+        ]
+      },
+      "message": "Agent \"Helper\", firewall: tools.defaults.verification.verifiedForMinutes must be 1 to 1440."
+    },
+    {
+      "name": "text where a number belongs",
+      "resources": {
+        "agents": [
+          {
+            "logicalId": "Helper",
+            "agent": {
+              "name": "Helper"
+            },
+            "firewall": {
+              "tools": {
+                "defaults": {
+                  "verification": {
+                    "verifiedForMinutes": "many"
+                  }
+                }
+              }
+            }
+          }
+        ]
+      },
+      "message": "Agent \"Helper\", firewall: tools.defaults.verification.verifiedForMinutes must be a whole number."
+    },
+    {
+      "name": "an empty text",
+      "resources": {
+        "agents": [
+          {
+            "logicalId": "Helper",
+            "agent": {
+              "name": "Helper"
+            },
+            "firewall": {
+              "blockedResponseText": " "
+            }
+          }
+        ]
+      },
+      "message": "Agent \"Helper\", firewall: blockedResponseText can't be empty."
+    },
+    {
+      "name": "one value where a list belongs",
+      "resources": {
+        "agents": [
+          {
+            "logicalId": "Helper",
+            "agent": {
+              "name": "Helper"
+            },
+            "firewall": {
+              "verification": {
+                "skipMethods": "PASSPHRASE"
+              }
+            }
+          }
+        ]
+      },
+      "message": "Agent \"Helper\", firewall: verification.skipMethods must be a list."
+    },
+    {
+      "name": "an agent's own way to verify",
+      "resources": {
+        "agents": [
+          {
+            "logicalId": "Helper",
+            "agent": {
+              "name": "Helper"
+            },
+            "firewall": {
+              "verification": {
+                "methods": [
+                  "PASSPHRASE"
+                ]
+              }
+            }
+          }
+        ]
+      },
+      "message": "Agent \"Helper\", firewall: \"verification.methods\" isn't a setting. How people verify is set for the whole company, in Company Firewall Settings. verification.skipMethods lists the ways that this agent doesn't use."
+    },
+    {
+      "name": "a listed tool without its server",
+      "resources": {
+        "agents": [
+          {
+            "logicalId": "Helper",
+            "agent": {
+              "name": "Helper"
+            },
+            "firewall": {
+              "tools": {
+                "list": [
+                  {
+                    "tool": "search"
+                  }
+                ]
+              }
+            }
+          }
+        ]
+      },
+      "message": "Agent \"Helper\", firewall: tools.list[0].mcpServerId is needed: two servers can use the same tool name. A tool that was added to Autessa is set up in its own config instead."
+    },
+    {
+      "name": "a limit on a tool that isn't in the project",
+      "resources": {
+        "agents": [
+          {
+            "logicalId": "Helper",
+            "agent": {
+              "name": "Helper"
+            },
+            "firewall": {
+              "data": {
+                "sensitiveRecordLimits": [
+                  {
+                    "toolId": "Ghost",
+                    "max": 1,
+                    "scope": "CONVERSATION"
+                  }
+                ]
+              }
+            }
+          }
+        ]
+      },
+      "message": "Agent \"Helper\", firewall: toolId \"Ghost\" isn't a tool in the project."
+    },
+    {
+      "name": "a server that isn't in the project",
+      "resources": {
+        "agents": [
+          {
+            "logicalId": "Helper",
+            "agent": {
+              "name": "Helper"
+            },
+            "firewall": {
+              "tools": {
+                "list": [
+                  {
+                    "tool": "search",
+                    "mcpServerId": "Ghost"
+                  }
+                ]
+              }
+            }
+          }
+        ]
+      },
+      "message": "Agent \"Helper\", firewall: mcpServerId \"Ghost\" isn't an MCP server in the project."
+    },
+    {
+      "name": "a permission nobody knows",
+      "resources": {
+        "agents": [
+          {
+            "logicalId": "Helper",
+            "agent": {
+              "tools": [
+                {
+                  "toolId": "Pay",
+                  "permission": "NEVER"
+                }
+              ]
+            }
+          }
+        ],
+        "tools": [
+          {
+            "logicalId": "Pay",
+            "tool": {
+              "toolConfig": {
+                "toolType": "API_CALL",
+                "config": {}
+              }
+            }
+          }
+        ]
+      },
+      "message": "Agent \"Helper\": tools[0].permission must be ALLOWED, VERIFY_FIRST, WAIT_FOR_APPROVAL or BLOCKED, not \"NEVER\"."
+    },
+    {
+      "name": "approval for an external agent",
+      "resources": {
+        "externalAgents": [
+          {
+            "logicalId": "VoiceBot",
+            "firewall": {
+              "tools": {
+                "defaults": {
+                  "permission": "WAIT_FOR_APPROVAL"
+                }
+              }
+            }
+          }
+        ]
+      },
+      "message": "External agent \"VoiceBot\", firewall: tools.defaults.permission can't be WAIT_FOR_APPROVAL on an external agent, because approving needs a company admin who signs in to Autessa. Use VERIFY_FIRST or BLOCKED."
+    },
+    {
+      "name": "an ID for the tool of an external agent's limit",
+      "resources": {
+        "externalAgents": [
+          {
+            "logicalId": "VoiceBot",
+            "firewall": {
+              "data": {
+                "sensitiveRecordLimits": [
+                  {
+                    "toolId": "Pay",
+                    "max": 20,
+                    "scope": "PERSON",
+                    "window": "DAY"
+                  }
+                ]
+              }
+            }
+          }
+        ]
+      },
+      "message": "External agent \"VoiceBot\", firewall: data.sensitiveRecordLimits[0].toolId is for an Autessa agent. Use tool, the name the app calls the tool by."
+    },
+    {
+      "name": "a firewallId of your own",
+      "resources": {
+        "externalAgents": [
+          {
+            "logicalId": "VoiceBot",
+            "firewallId": "fw_mine"
+          }
+        ]
+      },
+      "message": "External agent \"VoiceBot\" has no \"firewallId\". Autessa makes the firewallId. Use {{ref:VoiceBot}} where you need it."
+    },
+    {
+      "name": "two external agents with one name",
+      "resources": {
+        "externalAgents": [
+          {
+            "logicalId": "A",
+            "name": "Line"
+          },
+          {
+            "logicalId": "B",
+            "name": "line"
+          }
+        ]
+      },
+      "message": "External agents \"A\" and \"B\" are both named \"line\". Give each its own name."
+    },
+    {
+      "name": "an external agent named like an agent",
+      "resources": {
+        "agents": [
+          {
+            "logicalId": "Helper",
+            "agent": {
+              "name": "Line"
+            }
+          }
+        ],
+        "externalAgents": [
+          {
+            "logicalId": "B",
+            "name": "line"
+          }
+        ]
+      },
+      "message": "External agent \"B\" has the same name as the agent \"Helper\". Give it another name."
+    },
+    {
+      "name": "a passphrase in the project",
+      "resources": {
+        "companyFirewallSettings": [
+          {
+            "logicalId": "Security",
+            "settings": {
+              "passphrases": [
+                "open sesame please"
+              ]
+            }
+          }
+        ]
+      },
+      "message": "Company Firewall Settings \"Security\": passphrases never go in a project. Add one in Company Firewall Settings or with an API key, and give its name here, with passphrase."
+    },
+    {
+      "name": "the same way to verify twice",
+      "resources": {
+        "companyFirewallSettings": [
+          {
+            "logicalId": "Security",
+            "settings": {
+              "methods": [
+                "WORD_OF_THE_DAY",
+                "WORD_OF_THE_DAY"
+              ]
+            }
+          }
+        ]
+      },
+      "message": "Company Firewall Settings \"Security\": WORD_OF_THE_DAY is in methods twice."
+    },
+    {
+      "name": "the settings twice",
+      "resources": {
+        "companyFirewallSettings": [
+          {
+            "logicalId": "A",
+            "settings": {}
+          },
+          {
+            "logicalId": "B",
+            "settings": {}
+          }
+        ]
+      },
+      "message": "A project can have one companyFirewallSettings entry: a company has one set of them."
+    },
+    {
+      "name": "a phone number that names something else",
+      "resources": {
+        "phoneNumbers": [
+          {
+            "logicalId": "Line",
+            "number": "+12065550100",
+            "routing": {
+              "externalAgent": {
+                "url": "wss://a.example.test",
+                "mode": "TEXT",
+                "firewallId": "{{ref:Ghost}}"
+              }
+            }
+          }
+        ]
+      },
+      "message": "PhoneNumber \"Line\": routing.externalAgent.firewallId names {{ref:Ghost}}, which isn't an external agent in the project."
+    },
+    {
+      "name": "the older switch on a phone number",
+      "resources": {
+        "phoneNumbers": [
+          {
+            "logicalId": "Line",
+            "number": "+12065550100",
+            "routing": {
+              "externalAgent": {
+                "url": "wss://a.example.test",
+                "mode": "TEXT",
+                "firewall": true
+              }
+            }
+          }
+        ]
+      },
+      "message": "PhoneNumber \"Line\": routing.externalAgent.firewall is gone. Set firewallId instead: the external agent whose firewall config checks the calls, such as {{ref:VoiceBot}}."
+    },
+    {
+      "name": "the old names on a tool",
+      "resources": {
+        "tools": [
+          {
+            "logicalId": "Pay",
+            "tool": {
+              "toolConfig": {
+                "toolType": "API_CALL",
+                "config": {}
+              },
+              "authGate": {
+                "enabled": true,
+                "methods": [
+                  "TOTP"
+                ],
+                "passphraseId": "x"
+              },
+              "disclosure": {
+                "sensitive": true
+              }
+            }
+          }
+        ]
+      },
+      "message": "Tool \"Pay\" has settings with their old names: authGate.enabled is now authGate.status, authGate.passphraseId is now authGate.passphrase, the method TOTP is now AUTHENTICATOR_CODE, disclosure.sensitive is now disclosure.returnsSensitiveData. On and off are ON and OFF, and returnsSensitiveData is YES, NO or UNKNOWN."
+    },
+    {
+      "name": "a check of a tool that nobody knows",
+      "resources": {
+        "tools": [
+          {
+            "logicalId": "Pay",
+            "tool": {
+              "toolConfig": {
+                "toolType": "API_CALL",
+                "config": {}
+              },
+              "toolCallChecks": {
+                "secretsInToolCalls": "YES"
+              }
+            }
+          }
+        ]
+      },
+      "message": "Tool \"Pay\": toolCallChecks.secretsInToolCalls must be OFF, MONITOR, REDACT, VERIFY_FIRST, WAIT_FOR_APPROVAL or BLOCK, not \"YES\"."
+    },
+    {
+      "name": "a firewall policy (the deploy API says it in other words)",
+      "resources": {},
+      "firewallPolicies": [
+        {
+          "logicalId": "f",
+          "agent": "A",
+          "setting": {
+            "mode": "ENFORCE"
+          }
+        }
+      ],
+      "message": "Firewall policies are gone: each agent has its own firewall config. Set it on the agent, for example firewall: { userInputs: { promptInjection: 'BLOCK' } }."
+    }
+  ]
+}

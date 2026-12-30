@@ -169,9 +169,10 @@ export function toAutessaError(ctx: ErrorContext): AutessaError {
   if (status === 401 && /invalid api key/i.test(message ?? '')) code = code ?? 'invalid_api_key';
   // A key that can't reach this path: say which feature, which key works, and where to set it. The
   // server's own message stays as the error's message. Only when Autessa itself refused the key: an
-  // HTML page or a bare body from a proxy, CDN or firewall in between says nothing about the key.
-  if ((status === 401 || status === 403) && isAutessaErrorBody(body)) {
-    hint = hint ?? keyHintFor(ctx.path, 'reach', status === 403 ? message : undefined);
+  // HTML page or a bare body from a proxy, CDN or firewall in between says nothing about the key. Neither does a
+  // refused session: that is about the conversation.
+  if ((status === 401 || status === 403) && isAutessaErrorBody(body) && !code?.startsWith('SESSION_')) {
+    hint = hint ?? keyHintFor(ctx.path, 'reach', message, status);
   }
 
   if (status === 402) hint = BUDGET_HINT;

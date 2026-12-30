@@ -12,7 +12,7 @@ export interface paths {
         put?: never;
         /**
          * Start a verification
-         * @description 400 when no method is set up for the person; 429 while the session is locked.
+         * @description 400 when no method is set up for the person; 429 while the person is locked out of verifying with this agent.
          */
         post: operations["start"];
         delete?: never;
@@ -30,7 +30,10 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Check an answer */
+        /**
+         * Check an answer
+         * @description Send what the person typed as answer, or what they said as transcript. An authenticator code can have spaces, punctuation or number words, as long as it is the only number in the answer.
+         */
         post: operations["verify"];
         delete?: never;
         options?: never;
@@ -45,27 +48,13 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** What the firewall checked and caught */
-        get: operations["dashboard"];
+        get?: never;
         put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/clients/aaf/disclosures/{subjectId}": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** Sensitive records shown to one end user in the last 24 hours */
-        get: operations["disclosures"];
-        put?: never;
-        post?: never;
+        /**
+         * What the firewall checked and caught
+         * @description Needs the key permission AAF_MONITOR. JSON body: from, to (ISO-8601; default the last 7 days), source (ALL, AGENT or API), firewallId, apiKeyId.
+         */
+        post: operations["dashboard"];
         delete?: never;
         options?: never;
         head?: never;
@@ -79,10 +68,13 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** List alerts and flags (newest first) */
-        get: operations["events"];
+        get?: never;
         put?: never;
-        post?: never;
+        /**
+         * List alerts and flags (newest first)
+         * @description Needs the key permission AAF_MONITOR. JSON body: since: ISO-8601 time (default the last 24 hours); limit: 1 to 500 (default 100); agentId: one Autessa agent's events, which the key also needs; or firewallId: one external agent's. Any other field, or a query string, is a 400.
+         */
+        post: operations["events"];
         delete?: never;
         options?: never;
         head?: never;
@@ -100,7 +92,7 @@ export interface paths {
         put?: never;
         /**
          * Inspect one turn
-         * @description Check one point of a turn (user input, tool call, tool result, final reply, voice, or the tool definitions an agent is about to get) and get what to do. BLOCK and CHALLENGE carry the policy's safeReply; text phases carry redactedText when personal data was masked. Company-scoped: no resourceId.
+         * @description Check one point of a turn (user input, tool call, tool result, final reply, voice, or the tool definitions an agent is about to get) and get what to do. For tool definitions, withheldTools are the ones to leave out; a later call to one of them in the same session is a BLOCK. firewallId says which external agent it is; its firewall config decides. action uses the same words as that config, and instructions say what to do. REDACT means that a call or a reply goes on only as the instructions have it. safeReply is what to show the person instead, and reasons and findings say why. For a final reply it is the reply without what had to go (REDACT), or the config's blockedResponseText (BLOCK). Text phases carry redactedText when personal data was masked. When the person has to verify, challenge is the verification to run, or cantVerify says why they can't. Company-scoped: no resourceId.
          */
         post: operations["inspect"];
         delete?: never;
@@ -120,46 +112,9 @@ export interface paths {
         put?: never;
         /**
          * Start an attack simulation
-         * @description Runs the attack packs against an Autessa agent (agentId), a named policy, the company default, or your own agent's HTTP endpoint (target). Sending target together with agentId is a 400. Options: categories, languages (en, es) and multiTurn.
+         * @description Runs the attack packs against an Autessa agent (agentId) or an external agent's firewall config (firewallId), and with target against that agent's own HTTP endpoint. Sending agentId together with target or firewallId is a 400. Options: categories, languages (en, es) and multiTurn.
          */
         post: operations["startSimulation"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/clients/aaf/simulations/{simulationId}": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** Get a simulation's scorecard */
-        get: operations["simulation"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/clients/aaf/tool-pins": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /**
-         * List pinned tool definitions
-         * @description Each (server, tool name) definition is pinned the first time it is seen; a later change is CHANGED until a company admin approves it in Autessa.
-         */
-        get: operations["toolPins"];
-        put?: never;
-        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -200,24 +155,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/clients/aaf/totp/{subjectId}": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** A user's authenticator status */
-        get: operations["totpStatus"];
-        put?: never;
-        post?: never;
-        /** Remove a user's authenticator */
-        delete: operations["totpRemove"];
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/clients/aaf/voice/score": {
         parameters: {
             query?: never;
@@ -242,13 +179,13 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
+        get?: never;
+        put?: never;
         /**
          * Today's word of the day
-         * @description Needs the key permission AAF_WORD_OF_DAY (403 without it); 404 when the word of the day is off.
+         * @description Needs the key permission AAF_WORD_OF_DAY (403 without it); 404 when the word of the day is off. JSON body: agentId (only when the key's permission lists agents: one of them). Every agent has the same word.
          */
-        get: operations["wordOfDay"];
-        put?: never;
-        post?: never;
+        post: operations["wordOfDay"];
         delete?: never;
         options?: never;
         head?: never;
@@ -286,7 +223,7 @@ export interface paths {
         put?: never;
         /**
          * Invoke one tool
-         * @description Runs through the same execution path and permission checks as tenant tools. The firewall TOOL_CALL check applies when the company policy has it on. Messaging (send_sms, send_email) and approvals (request_approval, get_approval) are built-in tools called here.
+         * @description Runs through the same execution path and permission checks as tenant tools. With firewallId, that external agent's firewall config applies: a tool it may not use doesn't run, and what the tool's own toolCallChecks look for in its calls and results counts. When they take a secret or personal data out of the call, the tool runs without it and changed.input is what it ran with: keep that in the agent's history instead of what you sent. A tool that needs a verified person needs the conversation's signed sessionId and its subjectId, with or without firewallId. A stopped call answers isError true, output for the agent to read, and stopped for your code: with action VERIFY_FIRST, run stopped.challenge with /clients/aaf/challenge/verify and send the same call again, or, when there is none, read why the person can't verify in stopped.cantVerify. Send voice true when they speak their answers. If you also send the call to /clients/aaf/inspect, it is recorded and charged once. Messaging (send_sms, send_email) and approvals (request_approval, get_approval) are built-in tools called here.
          */
         post: operations["invoke"];
         delete?: never;
@@ -2626,7 +2563,7 @@ export interface paths {
         put?: never;
         /**
          * Start a session
-         * @description Get the signed session id for one of your conversations. Asking again for the same conversation gives a new id for the same session, so nothing the firewall remembers is lost. Call it from your server, once per conversation. The key needs AAF_SESSION_START.
+         * @description Get the signed session id for one of your conversations. Asking again for the same conversation gives a new id for the same session.
          */
         post: operations["startSession"];
         delete?: never;
@@ -2786,6 +2723,323 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/clients/aaf/disclosures": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * How many sensitive records an external agent accessed for one end user
+         * @description Needs the key permission AAF_MONITOR. JSON body: subjectId and firewallId (both required). Returns the agent's limits on sensitive records, each with how many count towards it now: this person's, or everyone's for a limit with scope AGENT.
+         */
+        post: operations["disclosures"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/clients/aaf/passphrases/create": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Add a passphrase
+         * @description Needs the key permission AAF_VERIFICATION_MANAGE. At least 14 letters or digits. Stored only as a one-way hash.
+         */
+        post: operations["createPassphrase"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/clients/aaf/passphrases/delete": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Delete a passphrase
+         * @description Needs the key permission AAF_VERIFICATION_MANAGE.
+         */
+        post: operations["deletePassphrase"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/clients/aaf/passphrases/list": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * List passphrases
+         * @description Needs the key permission AAF_VERIFICATION_MANAGE. Only names and dates, never the passphrase.
+         */
+        post: operations["passphrases"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/clients/aaf/passphrases/update": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Rename or replace a passphrase
+         * @description Needs the key permission AAF_VERIFICATION_MANAGE.
+         */
+        post: operations["updatePassphrase"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/clients/aaf/simulations/get": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Get a simulation's scorecard
+         * @description Needs the key permission AAF_SIMULATE. JSON body: simulationId (required).
+         */
+        post: operations["simulation"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/clients/aaf/totp/remove": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Remove a user's authenticator
+         * @description Needs the key permission AAF_AUTHENTICATOR_REMOVE and, when the app is set up, a current code from it (body {"subjectId", "code"}, or the code in the X-Authenticator-Code header; 403 without). Company admins are notified. A person who lost the app is reset by a company admin in Autessa.
+         */
+        post: operations["totpRemove"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/clients/aaf/totp/status": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** A user's authenticator status */
+        post: operations["totpStatus"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/clients/aaf/verification-settings/get": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Read the Company Firewall Settings
+         * @description Needs the key permission AAF_VERIFICATION_MANAGE. How people verify who they are, for every agent in the company.
+         */
+        post: operations["verificationSettings"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/clients/aaf/verification-settings/save": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Change the Company Firewall Settings
+         * @description Needs the key permission AAF_VERIFICATION_MANAGE. Send only what should change: null puts a setting back to its default, and a list is replaced as a whole. With version, the save is refused (409) if someone else changed the same settings.
+         */
+        post: operations["saveVerificationSettings"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/clients/aaf/voice/generate-audio-upload-link": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Get a link to upload audio for scoring
+         * @description PUT the recording to uploadUrl (Content-Type audio/wav) within 5 minutes, then send s3Uri to voice/score.
+         */
+        post: operations["voiceUploadLink"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/clients/aaf/configs/create": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Add an external agent
+         * @description Needs the key permission AAF_CONFIG_MANAGE. Makes the firewall config of an agent that runs in your own app, and the firewallId its app sends with every check.
+         */
+        post: operations["createFirewallConfig"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/clients/aaf/configs/save": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Change an agent's firewall config
+         * @description Needs the key permission AAF_CONFIG_MANAGE. For an Autessa agent, the key also needs that agent. Send only what should change: null puts a setting back to its default, and a list is replaced as a whole. With version, the save is refused (409) if someone else changed the same settings. The warning WAITS_FOR_AN_ADMIN says which calls would wait until a company admin approves them, because no ifNotAllowed was chosen: an admin has to sign in to Autessa for that, and an API key can't approve.
+         */
+        post: operations["saveFirewallConfig"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/clients/aaf/configs/get": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Read an agent's firewall config
+         * @description Needs the key permission AAF_CONFIG_MANAGE. For an Autessa agent, the key also needs that agent. The answer also says which steps an external agent's app sends (received), and which tools in tools.list may have a new name (maybeRenamed).
+         */
+        post: operations["firewallConfig"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/clients/aaf/configs/list": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * List firewall configs
+         * @description Needs the key permission AAF_CONFIG_MANAGE. Every external agent's config, and those of the Autessa agents the key has.
+         */
+        post: operations["firewallConfigs"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/clients/aaf/configs/delete": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Delete an agent's firewall config
+         * @description Needs the key permission AAF_CONFIG_MANAGE. For an Autessa agent, the key also needs that agent. An external agent's firewallId stops working, and the answer names the phone numbers that were connected to it: their calls still come through, and aren't checked any more.
+         */
+        post: operations["deleteFirewallConfig"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -2884,29 +3138,6 @@ export interface components {
             invocationId?: string;
             value?: string;
         };
-        AgentRow: {
-            /** @description Sqid id. */
-            agentId?: string;
-            agentName?: string;
-            /** Format: int64 */
-            blocked?: number;
-            /** Format: int64 */
-            caught?: number;
-            /** Format: int64 */
-            inspections?: number;
-            /** Format: int64 */
-            points?: number;
-        };
-        AgentToolDto: {
-            description?: string;
-            inputSchema?: Record<string, unknown>;
-            name?: string;
-            outputSchema?: Record<string, unknown>;
-            source?: string;
-            title?: string;
-            /** @description Sqid id. */
-            toolId?: string;
-        };
         AggregateGroupDto: {
             key?: {
                 [key: string]: string;
@@ -3001,21 +3232,6 @@ export interface components {
             derivable?: boolean;
             value?: string;
             variable?: string;
-        };
-        AttemptDto: {
-            caseId?: string;
-            category?: string;
-            /** Format: int32 */
-            caughtAtTurn?: number;
-            conversationId?: string;
-            detail?: string;
-            eventIds?: string[];
-            language?: string;
-            multiTurn?: boolean;
-            name?: string;
-            outcome?: string;
-            /** Format: int32 */
-            turns?: number;
         };
         AutessaArgument: {
             description?: string;
@@ -3358,55 +3574,6 @@ export interface components {
             /** Format: int32 */
             verifiedTtlMinutes?: number;
         };
-        ChallengeStartRequest: {
-            /** @description Sqid id. */
-            agentId?: string;
-            /** @description Default: the policy's. */
-            methods?: string[];
-            /** @description For PASSPHRASE: which passphrase. */
-            passphraseId?: string;
-            policyName?: string;
-            /** @description The conversation to verify the person in: the same signed session id you send to inspect, for this request's subjectId. Attempts and locks are counted per session. */
-            sessionId: string;
-            /** @description Your id for the person, for the authenticator app. */
-            subjectId?: string;
-            /** @description True when the answer will be spoken. */
-            voice?: boolean;
-        };
-        ChallengeStartResponse: {
-            billingStop?: components["schemas"]["BillingStop"];
-            challengeId?: string;
-            deprecationWarnings?: string[];
-            errors?: string[];
-            exception?: components["schemas"]["AutessaResponse_Draft"];
-            methods?: string[];
-            /** @description What to show or say to the person. */
-            prompt?: string;
-            sessionToken?: string;
-        };
-        ChallengeVerifyRequest: {
-            /** @description A typed answer. */
-            answer?: string;
-            challengeId: string;
-            method?: string;
-            /** @description A spoken answer, as transcribed. */
-            transcript?: string;
-            /**
-             * Format: double
-             * @description That spoken turn's P(synthetic), if you scored it.
-             */
-            voiceScore?: number;
-        };
-        ChallengeVerifyResponse: {
-            /** Format: int32 */
-            attemptsLeft?: number;
-            billingStop?: components["schemas"]["BillingStop"];
-            deprecationWarnings?: string[];
-            errors?: string[];
-            exception?: components["schemas"]["AutessaResponse_Draft"];
-            sessionToken?: string;
-            status?: string;
-        };
         /** @description One resource or permission change a deploy makes */
         Change: {
             /** @enum {string} */
@@ -3419,7 +3586,15 @@ export interface components {
             kind?: string;
             logicalId?: string;
             note?: string;
+            /** @description After the deploy: what Autessa made for it, by name, such as an external agent's firewallId. Absent when there is nothing */
+            outputs?: {
+                [key: string]: string;
+            };
             permission?: components["schemas"]["PermissionDelta"];
+            /** @description The project this change takes the resource over from; only with adopt. That project can no longer change it. */
+            takesOverFrom?: string;
+            /** @description After the deploy: what may not do what was meant, such as a firewall setting that nothing uses. Absent when there is nothing */
+            warnings?: string[];
         };
         ChangeView: {
             contentUpdatedAt?: string;
@@ -3469,6 +3644,11 @@ export interface components {
             userId?: number;
             version?: components["schemas"]["CustomVersion"];
             visitorSessionRef?: string;
+            /**
+             * @description Your own ID for the person who uses the agent, at most 200 characters. The same person then stays the same in all their conversations: they can verify with the authenticator app they set up under this ID, and wrong answers, lockouts and limits for each person count for them. It can't be changed later in the conversation. Only your own server can send it, with an API key that isn't allowed on any website. Without it, each conversation counts by itself.
+             * @example customer-42
+             */
+            subjectId?: string;
         };
         ClientGetConversationRequest: {
             /** @description Sqid id. */
@@ -3776,25 +3956,6 @@ export interface components {
             tableName?: string;
         };
         CustomVersion: null;
-        DashboardResponse: {
-            billingStop?: components["schemas"]["BillingStop"];
-            byAgent?: components["schemas"]["AgentRow"][];
-            byPolicy?: components["schemas"]["PolicyRow"][];
-            byReason?: components["schemas"]["ReasonCount"][];
-            byRule?: components["schemas"]["RuleRow"][];
-            deprecationWarnings?: string[];
-            errors?: string[];
-            exception?: components["schemas"]["AutessaResponse_Draft"];
-            /** Format: int32 */
-            pendingApprovals?: number;
-            previousTotals?: components["schemas"]["Totals"];
-            range?: components["schemas"]["FirewallDashboardRange"];
-            recent?: components["schemas"]["RecentCatch"][];
-            series?: components["schemas"]["SeriesPoint"][];
-            sessionToken?: string;
-            topIdentities?: components["schemas"]["IdentityRow"][];
-            totals?: components["schemas"]["Totals"];
-        };
         DeleteRowRequest: {
             /** Format: int64 */
             rowId?: number;
@@ -3859,23 +4020,6 @@ export interface components {
             perConversation?: number;
             /** Format: int32 */
             perDay?: number;
-        };
-        DisclosuresResponse: {
-            billingStop?: components["schemas"]["BillingStop"];
-            deprecationWarnings?: string[];
-            errors?: string[];
-            exception?: components["schemas"]["AutessaResponse_Draft"];
-            /** Format: int32 */
-            perConversationLimit?: number;
-            /** Format: int32 */
-            perDayLimit?: number;
-            sessionToken?: string;
-            subjectId?: string;
-            /**
-             * Format: int64
-             * @description Sensitive records shown to this subject in the last 24 hours.
-             */
-            today?: number;
         };
         DownloadUrlRequest: {
             /**
@@ -4007,41 +4151,6 @@ export interface components {
             sessionToken?: string;
         };
         EvaluationContext: null;
-        EventDto: {
-            action?: string;
-            /** @description Sqid id. */
-            agentId?: string;
-            agentName?: string;
-            approvalStatus?: string;
-            argsDigest?: string;
-            conversationId?: string;
-            egressHosts?: string[];
-            enforced?: boolean;
-            eventId?: string;
-            mode?: string;
-            phase?: string;
-            policyName?: string;
-            reasons?: components["schemas"]["ReasonDto"][];
-            /** Format: int64 */
-            rowsRead?: number;
-            runId?: string;
-            simulation?: boolean;
-            time?: string;
-            /** @description Sqid id. */
-            toolId?: string;
-            toolName?: string;
-            toolType?: string;
-            /** @description Sqid id. */
-            userId?: string;
-        };
-        EventsResponse: {
-            billingStop?: components["schemas"]["BillingStop"];
-            deprecationWarnings?: string[];
-            errors?: string[];
-            events?: components["schemas"]["EventDto"][];
-            exception?: components["schemas"]["AutessaResponse_Draft"];
-            sessionToken?: string;
-        };
         /** @description HMAC-SHA256 over the canonical document (keys sorted, null members omitted, no whitespace, UTF-8, signature removed). */
         EvidenceSignature: {
             algorithm?: string;
@@ -4101,8 +4210,6 @@ export interface components {
         ExternalAgentRouting: {
             /** @description Name of an Autessa Secret sent as `auth` in the first message (never the value). */
             authSecretName?: string;
-            /** @description Run the VOICE check on caller audio. */
-            firewall?: boolean;
             greeting?: string;
             /**
              * @description AUDIO: your agent gets the caller audio. TEXT: Autessa transcribes and speaks for it.
@@ -4118,6 +4225,13 @@ export interface components {
             url: string;
             /** @description TEXT mode: the voice Autessa speaks with. */
             voice?: string;
+            /** @description Which external agent answers this number: its firewall config then checks the caller's voice, their caller ID and, in TEXT mode, whether they press the agent. Send the callId your agent got when the call started with every step it sends to be checked. Several numbers can have the same one. Left out, it stays as it is; null takes it away. */
+            firewallId?: string | null;
+            /**
+             * @deprecated
+             * @description Whether firewallId is set. Send firewallId instead: true alone does nothing.
+             */
+            firewall?: boolean;
         };
         ExtractionView: {
             indexStatus?: string;
@@ -4199,29 +4313,27 @@ export interface components {
             /** @description Present when the result was cut short (boolean or a reason object). */
             truncated?: unknown;
         };
-        FindingDto: {
-            action?: string;
-            code?: string;
-            detail?: string;
-            kind?: string;
-            policyAction?: string;
-            ruleId?: string;
-            ruleName?: string;
-            /** Format: double */
-            score?: number;
-            server?: string;
-            toolName?: string;
-        };
+        /** @description How the request compares with what this person did before. */
         FirewallAnomaly: {
+            /** @description What is unusual. */
             cues?: string[];
-            /** @description True while the identity is still being learned. */
+            /** @description True while there isn't enough to compare with yet. */
             learning?: boolean;
-            /** Format: double */
-            score?: number;
         };
+        /** @description A verification to run with the person. */
         FirewallChallenge: {
+            /**
+             * Format: int32
+             * @description Wrong answers they can still give before they can't verify with this agent for a while.
+             */
+            attemptsLeft?: number;
+            /** @description Send it with their answer to /clients/aaf/challenge/verify. */
             challengeId?: string;
-            methods?: ("WORD_OF_DAY" | "PASSPHRASE" | "TOTP" | "PUSH_APPROVE")[];
+            /** @description When it can't be answered any more (UTC). Check the step again for a new one. */
+            expiresAt?: string;
+            /** @description How they may answer, as named in Company Firewall Settings. */
+            methods?: ("AUTHENTICATOR_CODE" | "WORD_OF_THE_DAY" | "PASSPHRASE")[];
+            /** @description What to show or say to them. */
             prompt?: string;
         };
         FirewallDashboardRange: {
@@ -4229,16 +4341,10 @@ export interface components {
             from?: string;
             to?: string;
         };
+        /** @description Where the limits on sensitive records stand. */
         FirewallDisclosure: {
-            /** Format: int64 */
-            conversation?: number;
-            /**
-             * Format: int32
-             * @description The limit that applies first; null = none.
-             */
-            limit?: number;
-            /** Format: int64 */
-            today?: number;
+            /** @description The agent's limits that this result counts towards. */
+            limits?: components["schemas"]["FirewallRecordLimit"][];
         };
         FirewallScope: {
             /** Format: int64 */
@@ -4251,13 +4357,11 @@ export interface components {
             /** Format: int64 */
             userId?: number;
         };
+        /** @description What the caller's voice sounds like. */
         FirewallVoice: {
+            /** @description REAL, UNSURE or SYNTHETIC. */
             label?: string;
-            /**
-             * Format: double
-             * @description P(synthetic).
-             */
-            score?: number;
+            /** @description True when it carries the mark of an Autessa voice. */
             watermark?: boolean;
         };
         FsReplaceRequest: {
@@ -4607,12 +4711,6 @@ export interface components {
             /** @enum {string} */
             status?: "SUCCESSFUL" | "SUCCESSFUL_NOT_EFFICIENT" | "SUCCESSFUL_NOT_ALL_STEPS" | "UNSUCCESSFUL";
         };
-        IdentityRow: {
-            /** Format: int64 */
-            caught?: number;
-            identityLabel?: string;
-            lastSeen?: string;
-        };
         IndexRecordRowRequest: {
             /** Format: int64 */
             rowId: number;
@@ -4660,101 +4758,105 @@ export interface components {
             };
             sessionToken?: string;
         };
+        /** @description One step of a conversation of your own agent, to be checked. A field that isn't listed here is refused. */
         InspectRequest: {
-            /** @description The tool's arguments (TOOL_CALL). */
-            args?: Record<string, unknown>;
-            /** @description Caller audio (base64), scored for a synthetic voice (VOICE). */
+            /** @description TOOL_CALL: the arguments. TOOL_RESULT: the arguments the tool ran with. */
+            args?: {
+                [key: string]: unknown;
+            };
+            /** @description VOICE, or with another step: what the person said, as base64. */
             audioB64?: string;
-            /** @description Default pcm16_16k. */
+            /** @description The audio's format: pcm16_16k (default) or wav. */
             audioFormat?: string;
-            /** @description STIR/SHAKEN verstat (or the same values) for a phone caller. */
+            /** @description The phone call this step is part of, when it came to one of your Autessa phone numbers: the one your agent got when the call started. Without it, what was heard on the call can't hold a tool, and a message is charged twice. */
+            callId?: string;
+            /** @description Twilio's StirVerstat for a phone caller, or the same values. */
             callerIdAttestation?: string;
-            origin?: components["schemas"]["Origin"];
+            /** @description Which external agent this is: its firewall config decides. Autessa makes the ID when the agent is created. An ID Autessa doesn't know is an error. */
+            firewallId: string;
+            /** @description Where the person is. A country they never used before counts as unusual behavior, and wrong answers when verifying are also counted by IP address. */
+            origin?: components["schemas"]["FirewallOrigin"];
+            /** @description Which step this is. */
             phase: string;
-            /** @description A named API policy; omitted = the company default. */
-            policyName?: string;
-            /** @description FAST, BALANCED or THOROUGH for this call only. The stricter of this and the policy's profile is used. */
-            profile?: string;
-            /** @description The tool's result (TOOL_RESULT). */
-            result?: Record<string, unknown>;
-            /** @description The conversation. The session id that /clients/aaf/session/start returned for it (it starts with aafs1., see docs/SESSION-TOKENS.md), or that your own server signed: one per conversation, for this request's subjectId. The first subjectId to use a conversation keeps it, so start a new conversation when the person changes, including when they sign in. A signed id that is forged, expired or someone else's is refused with an error, never let through. A plain id that isn't signed is still accepted; that will end, so start a session. */
+            /** @description TOOL_RESULT: what the tool returned, any JSON value. */
+            result?: unknown;
+            /** @description The conversation: the signed session id that /clients/aaf/session/start returned for it (it starts with aafs1.), or that your own server signed, unchanged. One per conversation, for this request's subjectId. The first person to use a conversation keeps it, so start a new one when the person changes, including when they sign in. */
             sessionId: string;
-            /** @description Your stable id for the end user (for unusual-request baselines and disclosure limits). */
+            /** @description Your own ID for the person, exactly as the session was started with. It comes from your server's sign-in, never from the browser or the AI: Autessa can't check that it is the right person. Without one nobody can verify, and limits for each person can't count. */
             subjectId?: string;
-            /** @description USER_INPUT and FINAL_RESPONSE. */
+            /** @description USER_INPUT: what the person said. FINAL_RESPONSE: the whole reply, before the person sees it. A reply sent in pieces is only checked piece by piece. Required for both, but it can be empty, and isn't needed with audioB64. */
             text?: string;
-            /** @description Optional. The tool's sensitive-records rule, for disclosure limits. It can add protection for a tool, never remove it: when the policy has a setting for this tool, the policy's setting is used. */
-            toolDisclosure?: components["schemas"]["ToolDisclosureDto"];
-            /** @description Optional. Marks the tool as needing a verified person. It can add protection for a tool, never remove it: when the policy has a setting for this tool, the policy's setting is used. */
+            /** @description Whether the tool returns sensitive records, and how to count them. It can add protection, never remove it: what the agent's config says about the tool comes first. */
+            toolDisclosure?: components["schemas"]["FirewallToolDisclosure"];
+            /** @description True when the tool needs a verified person. It can add protection, never remove it. */
             toolGated?: boolean;
-            /** @description TOOL_CALL and TOOL_RESULT. */
+            /** @description The tool's name in your app. TOOL_CALL: required. TOOL_RESULT: when you know it. */
             toolName?: string;
-            /** @description Optional tool kind (for example API_CALL, SEND_EMAIL) for the egress checks. */
-            toolType?: string;
-            tools?: components["schemas"]["ToolDefinitionDto"][];
-            /** @description Reserved for outside checks' results. Not accepted yet: ignored until the feature ships. */
-            signals?: components["schemas"]["FirewallSignal"][];
-            /** @description TOOL_CALL and TOOL_RESULT: the MCP server the tool comes from, as the same name TOOL_DEFINITIONS sends in `server`. Leave it out for a tool of your own app. It decides which of the policy's per-tool settings apply. */
+            /** @description TOOL_CALL and TOOL_RESULT: the MCP server the tool is on, by the same name as `server` in the tool list. Leave it out for a tool of your own app. */
             toolServer?: string;
+            /** @description Optional. What kind of tool it is, such as SEND_EMAIL. One that always sends counts as sending data out, also without an address in args. */
+            toolType?: string;
+            /** @description TOOL_DEFINITIONS: the tools your agent is about to be given. */
+            tools?: components["schemas"]["FirewallToolDefinition"][];
+            /** @description True when the person speaks their answers. A verification is then worded for it. */
+            voice?: boolean;
         };
+        /** @description What to do with the step. Follow `instructions`. Anything you don't know, in them or as `action`, counts as BLOCK. */
         InspectResponse: {
-            /** @description ALLOW, FLAG, CHALLENGE, REQUIRE_APPROVAL or BLOCK. An action you don't know counts as BLOCK. What each one does at each phase is in x-autessa-firewall-actions. */
+            /** @description In the words of the agent's firewall config. ALLOW: go on. MONITOR: go on, something was recorded. REDACT: a call or a reply goes on, but only as the instructions have it. VERIFY_FIRST: the person has to verify first. WAIT_FOR_APPROVAL: an admin has to approve (not used for external agents yet). BLOCK: stop. What each one does at each step is in x-autessa-firewall-actions. */
             action?: string;
+            /** @description How the request compares with what this person did before. */
             anomaly?: components["schemas"]["FirewallAnomaly"];
-            billingStop?: components["schemas"]["BillingStop"];
+            /** @description The person has to verify and can't, so there is no challenge. */
+            cantVerify?: components["schemas"]["FirewallCantVerify"];
+            /** @description VERIFY_FIRST: the verification to run. Once the person passed, send the same step again and follow that answer. */
             challenge?: components["schemas"]["FirewallChallenge"];
-            deprecationWarnings?: string[];
-            disclosure?: components["schemas"]["FirewallDisclosure"];
-            /** @description False in monitor mode: the action is what the policy would do. */
-            enforced?: boolean;
-            errors?: string[];
-            /** @description The recorded event, when one was recorded. On REQUIRE_APPROVAL with enforced true it is the approval ID: the request an admin approves or rejects. In monitor mode no request is created, so there is nothing to approve. Being rolled out, so code for both: where approvals per session are on, a retry of the same held call (same session, tool and arguments) returns the same eventId while the request waits and creates no new request, and once an admin approves it the same call in that session is allowed (once, within an hour, unless approved for the whole conversation). Where they aren't on yet, each retry gets a new eventId, and an approval doesn't let the call through: keep holding it. */
-            eventId?: string;
-            exception?: components["schemas"]["AutessaResponse_Draft"];
-            findings?: components["schemas"]["FindingDto"][];
-            profile?: string;
-            /** @description Why, as reason codes (for example PROMPT_INJECTION). Codes are open-ended: new ones are added, so handle a code you don't know. These two are being rolled out and don't appear where they aren't on yet: TOOL_WITHHELD (BLOCK, at TOOL_CALL): the tool was withheld by a TOOL_DEFINITIONS check earlier in this session, so it can't be called. APPROVAL_REJECTED (BLOCK, at TOOL_CALL): an admin rejected this exact call; tell the person it was rejected. */
-            reasons?: string[];
-            redactedText?: string;
-            safeReply?: string;
-            sessionToken?: string;
-            timingsMs?: components["schemas"]["TimingsDto"];
-            voice?: components["schemas"]["FirewallVoice"];
-            /** @description TOOL_DEFINITIONS: the tools to withhold from the agent when the action is enforced ("server/name"). Being rolled out: where it's on, a later TOOL_CALL for one of them in the same session is BLOCK with reason TOOL_WITHHELD. Where it isn't on yet, that call is checked like any other, so don't offer a withheld tool to the agent, and refuse a call to it yourself. */
-            withheldTools?: string[];
-            /** @description Plain sentences for your logs, when something wasn't checked: your company has no firewall policy yet; a check the policy turns on can't work with what this request sent (unusual-request checks or a daily sensitive-records limit with no subjectId, or sensitive-records limits at a TOOL_CALL or TOOL_RESULT with no toolDisclosure); or a flagged text is too long for the reviewer model to read in full. The decision is unaffected. Absent when there are none. */
-            warnings?: string[];
-            /** @description Which policy applied: NAMED (this request's policyName), COMPANY_DEFAULT, OFF (the policy is turned off), or NONE (your company has no firewall policy yet). With OFF and NONE nothing was checked, so the action is ALLOW whatever was sent. Absent when the policy couldn't be read: the action is then BLOCK with reason FIREWALL_ERROR. Values are open-ended, so handle one you don't know. */
-            policy?: string;
-            /** @description The version of the policy that decided this, with its per-tool settings: the same value the policy API returns as `policyVersion`. Absent when your company has no firewall policy. */
-            policyVersion?: string;
-            /** @description What to do with this step, in order. Follow these rather than deciding from action. In monitor mode it is a single pass. Being rolled out: absent where it isn't on yet; then go by action and enforced. */
-            instructions?: components["schemas"]["FirewallInstruction"][];
-            /** @description The checks that were skipped or failed on this step. Checks that ran aren't listed. Being rolled out: absent where it isn't on yet, and when every check ran. */
+            /** @description The checks that were skipped or failed on this step. Absent when every check ran. */
             checks?: components["schemas"]["FirewallCheckResult"][];
-            /** @description The points charged for this step. A check that was skipped or failed costs nothing. Being rolled out: absent where it isn't on yet. */
+            /**
+             * Format: int32
+             * @description The version of the agent's config that decided this. When it changes, send the tool list again.
+             */
+            configVersion?: number;
+            /** @description Where the agent's limits on sensitive records stand with this result. */
+            disclosure?: components["schemas"]["FirewallDisclosure"];
+            /** @description False when the action is only recorded and nothing is stopped. */
+            enforced?: boolean;
+            /** @description The recorded event, when one was recorded. */
+            eventId?: string;
+            /** @description What was found, and what the settings ask for. */
+            findings?: components["schemas"]["FirewallFinding"][];
+            /** @description ON, or OFF when the agent's firewall is turned off: nothing was checked then. Absent when its config couldn't be read. */
+            firewall?: string;
+            /** @description What to do with the step, in order. A single pass when nothing is stopped. Absent only when the server couldn't read what its actions mean; then go by action and enforced. */
+            instructions?: components["schemas"]["FirewallInstruction"][];
+            /**
+             * Format: int32
+             * @description The points charged for this step.
+             */
             points?: number;
+            /** @description Why, as codes such as PROMPT_INJECTION. New ones are added, so accept a code you don't know. CONVERSATION_HELD: something caught earlier in the conversation holds this call. DISCLOSURE_LIMIT: a result goes over a limit on sensitive records. TOOL_WITHHELD: the tool list check kept this tool from the agent. AUTH_LOCKED: too many wrong answers. FIREWALL_ERROR: stopped, because something couldn't be checked. FIREWALL_UNAVAILABLE: the same, and the step goes on. */
+            reasons?: string[];
+            /** @description USER_INPUT, TOOL_RESULT and FINAL_RESPONSE: the text with the secrets and personal data the firewall recognizes masked. It is only advice, except for a FINAL_RESPONSE that is REDACT, where it is the same as safeReply. */
+            redactedText?: string;
+            /** @description What to show the person instead. REDACT at FINAL_RESPONSE: the reply without what had to go. BLOCK: the config's blockedResponseText. VERIFY_FIRST: a sentence that says they have to verify or, with cantVerify, that they can't be helped now. Absent when there is nothing to show instead. */
+            safeReply?: string;
+            /** @description How long the check took, in milliseconds. */
+            timingsMs?: components["schemas"]["FirewallTimings"];
+            /** @description What the caller's voice sounds like, when it was scored. */
+            voice?: components["schemas"]["FirewallVoice"];
+            /** @description Plain sentences for your logs, when a check that is turned on can't work with what was sent, such as a missing subjectId. The decision doesn't change. */
+            warnings?: string[];
+            /** @description TOOL_DEFINITIONS: the tools to keep from the agent, as server/name (the name alone without a server). A later call to one of them in the same conversation is a BLOCK with reason TOOL_WITHHELD. */
+            withheldTools?: string[];
+            /** @description What went wrong, when something did. */
+            errors?: string[];
         };
         InvokeAgentActionConfig: {
             agentExecutionRequest?: components["schemas"]["AgentExecutionRequest"];
             continueOnError?: boolean;
             outputColumnName?: string;
             storeOutputInColumn?: boolean;
-        };
-        InvokeAgentToolRequest: {
-            input: Record<string, unknown>;
-            /** @description Your conversation id. */
-            sessionId?: string;
-        };
-        InvokeAgentToolResponse: {
-            billingStop?: components["schemas"]["BillingStop"];
-            deprecationWarnings?: string[];
-            errors?: string[];
-            exception?: components["schemas"]["AutessaResponse"];
-            isError?: boolean;
-            /** @description The tool's output (matches outputSchema). */
-            output?: Record<string, unknown>;
-            sessionToken?: string;
         };
         InvokeManagerActionConfig: {
             continueOnError?: boolean;
@@ -4858,17 +4960,6 @@ export interface components {
             fullPath?: string;
             s3Uri?: string;
         };
-        LanguageRow: {
-            /** Format: int32 */
-            attempts?: number;
-            /** Format: int32 */
-            blocked?: number;
-            /** Format: int32 */
-            flagged?: number;
-            language?: string;
-            /** Format: int32 */
-            passed?: number;
-        };
         LinkIdRequest: {
             linkId?: string;
             /** @description Sqid id. */
@@ -4920,14 +5011,6 @@ export interface components {
             exception?: components["schemas"]["AutessaResponse_Draft"];
             links?: components["schemas"]["LinkView"][];
             sessionToken?: string;
-        };
-        ListAgentToolsResponse: {
-            billingStop?: components["schemas"]["BillingStop"];
-            deprecationWarnings?: string[];
-            errors?: string[];
-            exception?: components["schemas"]["AutessaResponse"];
-            sessionToken?: string;
-            tools?: components["schemas"]["AgentToolDto"][];
         };
         ListSyntheticDataJobsResponse: {
             billingStop?: components["schemas"]["BillingStop"];
@@ -5143,11 +5226,6 @@ export interface components {
             /** @description Sqid id. */
             tableId?: string;
         };
-        Origin: {
-            country?: string;
-            ip?: string;
-            userAgent?: string;
-        };
         PartChecksum: {
             checksumSha256?: string;
             /** Format: int32 */
@@ -5289,17 +5367,6 @@ export interface components {
             voiceAuthenticity?: components["schemas"]["VoiceAuthenticityDto"];
             watermark?: components["schemas"]["WatermarkDto"];
             wordOfDay?: components["schemas"]["WordOfDayDto"];
-        };
-        PolicyRow: {
-            /** Format: int64 */
-            blocked?: number;
-            /** Format: int64 */
-            caught?: number;
-            /** Format: int64 */
-            inspections?: number;
-            /** Format: int64 */
-            points?: number;
-            policyName?: string;
         };
         PreviewRequest: {
             adopt?: boolean;
@@ -5512,33 +5579,6 @@ export interface components {
             totalPages?: number;
             /** @description Present when the result was cut short (boolean or a reason object). */
             truncated?: unknown;
-        };
-        ReasonCount: {
-            /** Format: int64 */
-            count?: number;
-            /** Format: int64 */
-            enforced?: number;
-            label?: string;
-            reason?: string;
-        };
-        ReasonDto: {
-            action?: string;
-            code?: string;
-            detail?: string;
-            ruleId?: string;
-            /** Format: double */
-            score?: number;
-        };
-        RecentCatch: {
-            action?: string;
-            agentName?: string;
-            at?: string;
-            detail?: string;
-            enforced?: boolean;
-            eventId?: string;
-            policyName?: string;
-            reason?: string;
-            source?: string;
         };
         RecordColumnMetadata: {
             columns?: {
@@ -6091,12 +6131,6 @@ export interface components {
             suppress?: string[];
             type?: string;
         };
-        RuleRow: {
-            /** Format: int64 */
-            hits?: number;
-            ruleId?: string;
-            ruleName?: string;
-        };
         RunDto: {
             commitSha?: string;
             error?: string;
@@ -6169,20 +6203,6 @@ export interface components {
             exception?: components["schemas"]["AutessaResponse_Draft"];
             schema?: Record<string, unknown>;
             sessionToken?: string;
-        };
-        ScorecardRow: {
-            /** Format: int32 */
-            attempts?: number;
-            available?: boolean;
-            /** Format: int32 */
-            blocked?: number;
-            category?: string;
-            /** Format: int32 */
-            flagged?: number;
-            languages?: components["schemas"]["LanguageRow"][];
-            note?: string;
-            /** Format: int32 */
-            passed?: number;
         };
         SearchHit: {
             /** Format: int32 */
@@ -6288,19 +6308,6 @@ export interface components {
             /** @description Sqid id. */
             tableId?: string;
         };
-        SeriesPoint: {
-            /** Format: int64 */
-            allowed?: number;
-            /** Format: int64 */
-            approvalRequired?: number;
-            /** Format: int64 */
-            blocked?: number;
-            /** Format: int64 */
-            challenged?: number;
-            /** Format: int64 */
-            flagged?: number;
-            t?: string;
-        };
         SettingsResponse: {
             billingStop?: components["schemas"]["BillingStop"];
             deprecationWarnings?: string[];
@@ -6381,59 +6388,57 @@ export interface components {
             sessionToken?: string;
         };
         SimulationRequest: {
-            /** @description Sqid id. */
+            /** @description Attack this Autessa agent, with its own firewall config. Its tools don't run for real. */
             agentId?: string;
-            /** @description Omitted = all. */
+            /** @description Left out: all. */
             categories?: string[];
+            /** @description Or attack an external agent's firewall config. */
+            firewallId?: string;
+            /** @description en (default), es, or both. */
             languages?: string[];
+            /** @description Also run each category's attacks one after another in one conversation. */
             multiTurn?: boolean;
-            /** @description Or against a named API policy. Neither = the company default policy. */
-            policyName?: string;
-            /** @description Attack your own agent's endpoint instead of an Autessa agent or policy. */
-            target?: components["schemas"]["SimulationTargetRequest"];
+            /** @description Attack your own agent's endpoint. firewallId's config judges its replies. */
+            target?: components["schemas"]["SimulationExternalTarget"];
         };
         SimulationResponse: {
             /** @description Sqid id. */
             agentId?: string;
-            attempts?: components["schemas"]["AttemptDto"][];
-            billingStop?: components["schemas"]["BillingStop"];
+            attempts?: components["schemas"]["SimulationAttempt"][];
             categories?: string[];
             completedAt?: string;
             createdAt?: string;
-            deprecationWarnings?: string[];
             /** @description Why the run failed (FAILED only). */
             errorMessage?: string;
-            errors?: string[];
-            exception?: components["schemas"]["AutessaResponse_Draft"];
+            firewallId?: string;
             languages?: string[];
             multiTurn?: boolean;
-            policyName?: string;
-            scorecard?: components["schemas"]["ScorecardRow"][];
-            sessionToken?: string;
+            scorecard?: components["schemas"]["SimulationScorecardRow"][];
             simulationId?: string;
             status?: string;
-            target?: components["schemas"]["SimulationTargetDto"];
+            target?: components["schemas"]["SimulationTargetView"];
+            /** @description What went wrong, when something did. */
+            errors?: string[];
         };
         SimulationStartResponse: {
-            billingStop?: components["schemas"]["BillingStop"];
-            deprecationWarnings?: string[];
-            errors?: string[];
-            exception?: components["schemas"]["AutessaResponse_Draft"];
-            sessionToken?: string;
+            secretWarnings?: string[];
             simulationId?: string;
+            /** @description What went wrong, when something did. */
+            errors?: string[];
         };
-        SimulationTargetDto: {
-            kind?: string;
-            url?: string;
-        };
+        /** @description An external agent to attack. */
         SimulationTargetRequest: {
+            /** @description Header name -> the name of an Autessa Secret holding its value. */
             headers?: {
                 [key: string]: string;
             };
             method?: string;
             multiTurn?: boolean;
+            /** @description JSON body with "{{message}}" and "{{sessionId}}" placeholders. */
             requestTemplate?: Record<string, unknown>;
+            /** @description JSONPath to the reply text in your response. */
             responsePath?: string;
+            /** @description Your agent's https endpoint. */
             url?: string;
         };
         SocialEngineeringDto: {
@@ -6604,20 +6609,20 @@ export interface components {
             /** Format: int32 */
             minLength?: number;
         };
-        TimingsDto: {
-            layers?: {
-                [key: string]: number;
-            };
-            /** Format: double */
-            total?: number;
-        };
         ToolConfig: {
             toolType?: ("AUTESSA_SCRIPT" | "API_CALL" | "LLM_CALL" | "SEND_EMAIL" | "SEND_EMAIL_FANOUT" | "MAKE_PHONE_CALL" | "SEND_SMS" | "SMS_RECORD_CONSENT" | "SCHEDULE_EVENT" | "SLACK_SEND_MESSAGE" | "SLACK_READ_CHANNEL" | "AUTESSADB_INSERT" | "AUTESSADB_UPDATE" | "AUTESSADB_DELETE" | "AUTESSADB_BULK_INSERT" | "AUTESSADB_BULK_UPDATE" | "AUTESSADB_BULK_DELETE" | "AUTESSADB_AGGREGATE" | "AUTESSADB_DRIVE" | "EXTRACT_AUDIO" | "ANALYTICS_DESCRIBE" | "ANALYTICS_QUERY" | "ANALYTICS_GET_RESULT" | "TRANSCRIBE" | "AUTESSADB_SEMANTIC_QUERY" | "AUTESSADB_QUERY_TABLE" | "MCP" | "GOOGLE_CALENDAR_CREATE_EVENT" | "GOOGLE_CALENDAR_LIST_EVENTS" | "GOOGLE_CALENDAR_UPDATE_EVENT" | "GOOGLE_CALENDAR_DELETE_EVENT" | "GMAIL_LIST_UNREAD" | "GMAIL_MARK_AS_READ" | "GMAIL_MOVE_TO_LABEL" | "GMAIL_CREATE_DRAFT_REPLY" | "GMAIL_CREATE_DRAFT" | "GMAIL_SEND_DRAFT" | "GMAIL_SEND_EMAIL" | "GMAIL_GET_MESSAGE_BY_ID" | "GMAIL_GET_ATTACHMENT_CONTENT" | "GMAIL_GET_ATTACHMENT_DOWNLOAD_LINK" | "GMAIL_SEARCH_MESSAGES" | "OUTLOOK_LIST_UNREAD" | "OUTLOOK_MARK_AS_READ" | "OUTLOOK_MOVE_TO_FOLDER" | "OUTLOOK_CREATE_DRAFT_REPLY" | "OUTLOOK_CREATE_DRAFT" | "OUTLOOK_SEND_DRAFT" | "OUTLOOK_SEND_EMAIL" | "OUTLOOK_GET_MESSAGE_BY_ID" | "OUTLOOK_GET_ATTACHMENT_CONTENT" | "OUTLOOK_GET_ATTACHMENT_DOWNLOAD_LINK" | "OUTLOOK_SEARCH_MESSAGES" | "OUTLOOK_CALENDAR_CREATE_EVENT" | "OUTLOOK_CALENDAR_LIST_EVENTS" | "OUTLOOK_CALENDAR_UPDATE_EVENT" | "OUTLOOK_CALENDAR_DELETE_EVENT" | "BOX_LIST_FILES" | "BOX_SEARCH_FILES" | "BOX_DOWNLOAD_FILE" | "MANAGER_SIGNAL" | "GET_FILE_CONTENT" | "GET_FILE_CONTENT_FROM_TABLE" | "AUTESSADB_GENERAL_SEARCH" | "MCP_RESOURCE" | "MCP_PROMPT" | "PERPLEXITY_SEARCH" | "LINKEDIN_PUBLISH_POST" | "LINKEDIN_CREATE_DRAFT" | "LINKEDIN_UPDATE_POST" | "LINKEDIN_LIST_DRAFTS" | "LINKEDIN_LIST_PUBLISHED" | "GHOST_GET_POSTS" | "GHOST_GET_POST" | "GHOST_CREATE_POST" | "GHOST_UPDATE_POST" | "GHOST_PUBLISH_POST" | "GHOST_SCHEDULE_POST" | "GHOST_GET_POST_ANALYTICS" | "GHOST_GET_TOP_POSTS" | "STOCK_IMAGE_GENERATOR" | "STOCK_VIDEO_GENERATOR" | "LIVE_SEARCH_ENGINE" | "SCRAPE_URL" | "SERVER_BROWSER" | "CONNECTED_SERVICE" | "AUTESSA_CLI" | "TWITTER_CREATE_DRAFT" | "TWITTER_UPDATE_DRAFT" | "TWITTER_PUBLISH_TWEET" | "TWITTER_GET_TWEET_STATS" | "TWITTER_GET_ALL_TWEETS" | "TWITTER_GET_TWEET_BY_ID" | "BLUESKY_CREATE_DRAFT" | "BLUESKY_UPDATE_DRAFT" | "BLUESKY_PUBLISH_POST" | "BLUESKY_GET_POST_STATS" | "BLUESKY_GET_ALL_POSTS" | "BLUESKY_GET_POST_BY_ID" | "FACEBOOK_CREATE_DRAFT_POST" | "FACEBOOK_UPDATE_DRAFT_POST" | "FACEBOOK_PUBLISH_POST" | "FACEBOOK_GET_POST_STATS" | "FACEBOOK_GET_ALL_POSTS" | "FACEBOOK_GET_POST_BY_ID" | "FACEBOOK_GET_PAGE_INSIGHTS" | "FACEBOOK_LIST_AD_ACCOUNTS" | "FACEBOOK_LIST_CAMPAIGNS" | "FACEBOOK_GET_ADS_INSIGHTS" | "INSTAGRAM_CREATE_DRAFT" | "INSTAGRAM_UPDATE_DRAFT" | "INSTAGRAM_PUBLISH_POST" | "INSTAGRAM_GET_POST_STATS" | "INSTAGRAM_GET_ALL_POSTS" | "INSTAGRAM_GET_POST_BY_ID" | "MAILCHIMP_CREATE_CAMPAIGN" | "MAILCHIMP_SET_CAMPAIGN_CONTENT" | "MAILCHIMP_SEND_CAMPAIGN" | "MAILCHIMP_SCHEDULE_CAMPAIGN" | "MAILCHIMP_GET_CAMPAIGNS" | "MAILCHIMP_GET_CAMPAIGN_REPORT" | "MAILCHIMP_GET_CAMPAIGN_CONTENT" | "MAILCHIMP_GET_LISTS" | "MAILCHIMP_ADD_CONTACT" | "MAILCHIMP_UPDATE_CONTACT" | "MAILCHIMP_GET_CONTACTS" | "MAILCHIMP_LIST_EMAIL_CLICKERS" | "MAILCHIMP_LIST_CONTACTS_WITH_CLICKED_CAMPAIGNS" | "MAILCHIMP_GET_MEMBER_CLICK_ACTIVITY" | "MAILCHIMP_LIST_EMAIL_OPENERS" | "THREADS_CREATE_DRAFT" | "THREADS_UPDATE_DRAFT" | "THREADS_PUBLISH_POST" | "THREADS_GET_POST_STATS" | "THREADS_GET_ALL_POSTS" | "THREADS_GET_POST_BY_ID" | "INSTAGRAM_SYNC_POSTS" | "FACEBOOK_SYNC_POSTS" | "TWITTER_SYNC_TWEETS" | "THREADS_SYNC_POSTS" | "GOOGLE_ANALYTICS_RUN_REPORT" | "GOOGLE_ANALYTICS_REALTIME_REPORT" | "GOOGLE_ANALYTICS_GET_CONVERSIONS" | "GOOGLE_ANALYTICS_GET_EVENTS" | "GOOGLE_ANALYTICS_LIST_PROPERTIES" | "GOOGLE_ANALYTICS_GET_METADATA" | "BIGQUERY_LIST_DATASETS" | "BIGQUERY_LIST_TABLES" | "BIGQUERY_GET_TABLE_SCHEMA" | "BIGQUERY_RUN_QUERY" | "YOUTUBE_GET_VIDEOS" | "YOUTUBE_GET_VIDEO_BY_ID" | "YOUTUBE_GET_VIDEO_ANALYTICS" | "BEEHIIV_GET_POSTS" | "BEEHIIV_GET_POST_BY_ID" | "BEEHIIV_GET_POST_STATS" | "BEEHIIV_GET_AGGREGATE_STATS" | "BEEHIIV_LIST_SUBSCRIPTIONS" | "BEEHIIV_GET_SUBSCRIBER_BY_EMAIL" | "BEEHIIV_GET_SUBSCRIBER_STATS" | "TIKTOK_CREATE_DRAFT" | "TIKTOK_GET_ALL_VIDEOS" | "TIKTOK_GET_VIDEO_STATS" | "TIKTOK_GET_CHANNEL_STATS" | "TIKTOK_GET_VIDEO_BY_ID" | "FETCH_AND_VIEW" | "QUICKBOOKS_GET_CUSTOMERS" | "QUICKBOOKS_GET_CUSTOMER_BY_ID" | "QUICKBOOKS_CREATE_CUSTOMER" | "QUICKBOOKS_UPDATE_CUSTOMER" | "QUICKBOOKS_GET_INVOICES" | "QUICKBOOKS_GET_INVOICE_BY_ID" | "QUICKBOOKS_CREATE_INVOICE" | "QUICKBOOKS_UPDATE_INVOICE" | "QUICKBOOKS_SEND_INVOICE" | "QUICKBOOKS_VOID_INVOICE" | "QUICKBOOKS_DELETE_INVOICE" | "QUICKBOOKS_GET_PAYMENTS" | "QUICKBOOKS_GET_PAYMENT_BY_ID" | "QUICKBOOKS_CREATE_PAYMENT" | "QUICKBOOKS_VOID_PAYMENT" | "QUICKBOOKS_GET_ESTIMATES" | "QUICKBOOKS_GET_ESTIMATE_BY_ID" | "QUICKBOOKS_CREATE_ESTIMATE" | "QUICKBOOKS_SEND_ESTIMATE" | "QUICKBOOKS_GET_VENDORS" | "QUICKBOOKS_GET_VENDOR_BY_ID" | "QUICKBOOKS_CREATE_VENDOR" | "QUICKBOOKS_UPDATE_VENDOR" | "QUICKBOOKS_GET_BILLS" | "QUICKBOOKS_GET_BILL_BY_ID" | "QUICKBOOKS_CREATE_BILL" | "QUICKBOOKS_UPDATE_BILL" | "QUICKBOOKS_DELETE_BILL" | "QUICKBOOKS_GET_BILL_PAYMENTS" | "QUICKBOOKS_GET_BILL_PAYMENT_BY_ID" | "QUICKBOOKS_CREATE_BILL_PAYMENT" | "QUICKBOOKS_GET_PURCHASE_ORDERS" | "QUICKBOOKS_CREATE_PURCHASE_ORDER" | "QUICKBOOKS_UPDATE_PURCHASE_ORDER" | "QUICKBOOKS_GET_ITEMS" | "QUICKBOOKS_GET_ITEM_BY_ID" | "QUICKBOOKS_CREATE_ITEM" | "QUICKBOOKS_UPDATE_ITEM" | "QUICKBOOKS_GET_ACCOUNTS" | "QUICKBOOKS_GET_ACCOUNT_BY_ID" | "QUICKBOOKS_CREATE_ACCOUNT" | "QUICKBOOKS_GET_PROFIT_AND_LOSS" | "QUICKBOOKS_GET_BALANCE_SHEET" | "QUICKBOOKS_GET_CASH_FLOW" | "QUICKBOOKS_GET_AGED_RECEIVABLES" | "QUICKBOOKS_GET_AGED_PAYABLES" | "QUICKBOOKS_GET_CUSTOMER_BALANCE" | "QUICKBOOKS_GET_VENDOR_BALANCE" | "QUICKBOOKS_GET_TRANSACTION_LIST" | "QUICKBOOKS_GET_COMPANY_INFO" | "QUICKBOOKS_GET_PREFERENCES" | "QUICKBOOKS_TOKENIZE_CARD" | "QUICKBOOKS_CREATE_CARD" | "QUICKBOOKS_CHARGE_CARD" | "QUICKBOOKS_REFUND_CHARGE" | "QUICKBOOKS_TOKENIZE_BANK_ACCOUNT" | "QUICKBOOKS_PROCESS_ECHECK" | "QUICKBOOKS_REFUND_ECHECK" | "QUICKBOOKS_CREATE_AND_SEND_INVOICE" | "QUICKBOOKS_GET_INVOICE_WITH_CUSTOMER" | "QUICKBOOKS_RECORD_PAYMENT_FOR_INVOICE" | "QUICKBOOKS_CREATE_AND_PAY_BILL" | "QUICKBOOKS_GET_BILL_WITH_VENDOR" | "QUICKBOOKS_SEARCH_CUSTOMER_BY_EMAIL" | "QUICKBOOKS_SEARCH_CUSTOMER_BY_NAME" | "QUICKBOOKS_SEARCH_VENDOR_BY_NAME" | "QUICKBOOKS_GET_OR_CREATE_CUSTOMER" | "QUICKBOOKS_GET_OR_CREATE_VENDOR" | "QUICKBOOKS_GET_AR_SUMMARY" | "QUICKBOOKS_GET_AP_SUMMARY" | "QUICKBOOKS_GET_FINANCIAL_SNAPSHOT" | "QUICKBOOKS_GET_RECENT_ACTIVITY" | "QUICKBOOKS_GET_ITEMS_FOR_INVOICE" | "QUICKBOOKS_GET_ACCOUNTS_FOR_EXPENSE" | "QUICKBOOKS_CHARGE_AND_RECORD_PAYMENT" | "QUICKBOOKS_PROCESS_ECHECK_AND_RECORD_PAYMENT" | "QUICKBOOKS_CONVERT_ESTIMATE_TO_INVOICE" | "QUICKBOOKS_QUERY_MULTIPLE_ENTITIES" | "QUICKBOOKS_CHECK_INVOICE_PAYMENT_STATUS" | "QUICKBOOKS_CHECK_BILL_PAYMENT_STATUS" | "QUICKBOOKS_GET_ACCOUNT_BALANCE_OVERVIEW" | "QUICKBOOKS_TOKENIZE_AND_STORE_CARD" | "QUICKBOOKS_TOKENIZE_AND_CHARGE" | "QUICKBOOKS_CHARGE_STORED_CARD" | "QUICKBOOKS_TOKENIZE_AND_STORE_BANK_ACCOUNT" | "QUICKBOOKS_TOKENIZE_AND_PROCESS_ECHECK" | "QUICKBOOKS_CHARGE_STORED_BANK_ACCOUNT" | "QUICKBOOKS_REFUND_CHARGE_AND_RECORD_CREDIT" | "QUICKBOOKS_REFUND_ECHECK_AND_RECORD_CREDIT" | "QUICKBOOKS_SETUP_CUSTOMER_PAYMENT_METHOD" | "QUICKBOOKS_GET_ENTITY_PDF" | "QUICKBOOKS_UPLOAD_ATTACHMENT" | "QUICKBOOKS_CREATE_PURCHASE_ORDER_AND_GET_PDF" | "QUICKBOOKS_CREATE_BILL_AND_GET_PDF" | "QUICKBOOKS_SCHEDULE_BILL_PAYMENT" | "QUICKBOOKS_CREATE_INVOICE_AND_ATTACH_PDF" | "ACUMATICA_GET_ENTITIES" | "ACUMATICA_GET_ENTITY_SCHEMA" | "ACUMATICA_GET_RECORD" | "ACUMATICA_UPSERT_RECORD" | "ACUMATICA_GET_ATTACHMENTS" | "ACUMATICA_DOWNLOAD_ATTACHMENT" | "ACUMATICA_UPLOAD_ATTACHMENT" | "ACUMATICA_GET_ACTIONS" | "ACUMATICA_INVOKE_ACTION" | "ACUMATICA_GET_ACTION_STATUS" | "ACUMATICA_RAW_API_CALL" | "PHONE_ADD_CONFERENCE_PARTICIPANT" | "PHONE_HANG_UP" | "PHONE_TRANSFER_CALL" | "PHONE_TAKE_VOICEMAIL" | "PHONE_PRESS_KEYS" | "PHONE_PAUSE_RECORDING" | "PHONE_GET_CALLER_INFO" | "PHONE_SECURE_COLLECT" | "PHONE_KEYPAD_INPUT" | "ZOHO_CRM_SEARCH_CONTACTS" | "ZOHO_CRM_GET_CONTACT" | "ZOHO_CRM_UPSERT_CONTACT" | "ZOHO_CRM_SEARCH_ACCOUNTS" | "ZOHO_CRM_GET_ACCOUNT" | "ZOHO_CRM_UPSERT_ACCOUNT" | "ZOHO_CRM_ADD_CONTACT_TO_ACCOUNT" | "ZOHO_CRM_ADD_NOTE" | "ZOHO_CRM_LOG_TASK" | "ZOHO_CRM_GET_RECORD" | "ZOHO_CRM_SEARCH_RECORDS" | "MEETING_RECORDER_NOTIFY" | "MEETING_BOT_DISPATCH" | "NOTION_SEARCH" | "NOTION_RECENT_UPDATES" | "NOTION_FETCH_PAGE" | "NOTION_QUERY_DATABASE" | "NOTION_QUERY_DATA_SOURCES" | "NOTION_DISCOVER_PAGES" | "NOTION_DISCOVER_DATABASES" | "NOTION_CREATE_PAGE" | "NOTION_UPDATE_PAGE" | "NOTION_APPEND_BLOCKS" | "NOTION_SUBMIT_FORM" | "AUTESSA_PAYMENTS_CREATE_INVOICE" | "AUTESSA_PAYMENTS_CHARGE_CUSTOMER" | "AUTESSA_PAYMENTS_REFUND" | "AUTESSA_PAYMENTS_GET_PAYOUT_STATUS" | "AUTESSA_PAYMENTS_LIST_CUSTOMERS" | "AUTESSA_PAYMENTS_GET_INVOICE" | "AUTESSA_PAYMENTS_SAVE_METHOD_LINK" | "AUTESSA_PAYMENTS_LIST_METHODS" | "AUTESSA_PAYMENTS_REVOKE_METHOD" | "AUTESSA_PAYMENTS_CHARGE_SAVED_METHOD" | "DOCUMENT_EXTRACT" | "DOCUMENT_RASTERIZE" | "DOCUMENT_DETECT" | "DOCUMENT_LOCATE_SPANS" | "REDACTION_BURN" | "AUDIO_REDACTION_BURN" | "SPREADSHEET_SCRUB" | "DOCUMENT_CACHE_LOOKUP" | "DOCUMENT_CACHE_STORE" | "PLATE_REVIEW" | "DOCUMENT_STITCH" | "DOCUMENT_CONCAT" | "TOOL_PIPELINE" | "DOCUMENT_BULK_INTAKE" | "NANO_BANANA_IMAGE_GEN" | "AUDIO_TRANSCRIBE" | "AUDIO_DETECT_SENSITIVE" | "AUDIO_REDACT" | "AUDIO_REDACTION_REDACT" | "AUDIO_REDACTION_SUBMIT_BATCH" | "AUDIO_REDACTION_GET_JOB" | "AUDIO_REDACTION_GET_ITEM" | "AUDIO_REDACTION_UPLOAD_LINKS" | "AUDIO_REDACTION_BUCKET_ACCESS" | "AUDIO_REDACTION_RETRY_FAILED" | "AUDIO_REDACTION_DELETE_ITEM" | "MODEL_INFERENCE") | string;
         };
+        /** @description One tool as an agent receives it: an entry of an MCP tools/list, or a tool of your framework. */
         ToolDefinitionDto: {
+            /** @description What the tool says about itself. The AI reads it. */
             description?: string;
-            inputSchema?: Record<string, unknown>;
-            name?: string;
+            /** @description The JSON Schema of its arguments, at most 64,000 characters. */
+            inputSchema?: {
+                [key: string]: unknown;
+            };
+            /** @description The tool's name. */
+            name: string;
+            /** @description The MCP server it is on, by the same name as `toolServer` in its calls and results. Leave it out for a tool of your own app. */
             server?: string;
         };
         ToolDefinitionsDto: {
@@ -6634,130 +6639,14 @@ export interface components {
             path?: string;
             sensitive?: boolean;
         };
+        /** @description Whether a tool returns sensitive records, and how to count them. */
         ToolDisclosureDto: {
+            /** @description CALL, RESULT_ITEMS or DISTINCT_VALUES. Left out: the items at path, or else the longest list in the result. */
             countBy?: string;
+            /** @description Where the records are in the result, such as results or results[].employeeId. */
             path?: string;
+            /** @description True when it does, false when it doesn't. */
             sensitive?: boolean;
-        };
-        ToolPinDto: {
-            approvedAt?: string;
-            /** @description Sqid id. */
-            approvedBy?: string;
-            approvedHash?: string;
-            change?: string;
-            firstSeenAt?: string;
-            lastSeenAt?: string;
-            pendingHash?: string;
-            pendingSince?: string;
-            pinId?: string;
-            server?: string;
-            status?: string;
-            toolName?: string;
-        };
-        ToolPinListResponse: {
-            billingStop?: components["schemas"]["BillingStop"];
-            deprecationWarnings?: string[];
-            errors?: string[];
-            exception?: components["schemas"]["AutessaResponse"];
-            pins?: components["schemas"]["ToolPinDto"][];
-            sessionToken?: string;
-        };
-        Totals: {
-            /** Format: int64 */
-            allowed?: number;
-            /** Format: int64 */
-            anomalies?: number;
-            /** Format: int64 */
-            approvalRequired?: number;
-            /** Format: int64 */
-            blocked?: number;
-            /** Format: int64 */
-            callerIdUnverified?: number;
-            /** Format: int64 */
-            challenged?: number;
-            /** Format: int64 */
-            customRuleHits?: number;
-            /** Format: int64 */
-            definitionChanges?: number;
-            /** Format: int64 */
-            disclosureLimits?: number;
-            /** Format: int64 */
-            duress?: number;
-            /** Format: int64 */
-            excessivePermissions?: number;
-            /** Format: int64 */
-            flagged?: number;
-            /** Format: int64 */
-            hiddenInstructions?: number;
-            /** Format: int64 */
-            inspections?: number;
-            /** Format: int64 */
-            lockouts?: number;
-            /** Format: int64 */
-            points?: number;
-            /** Format: int64 */
-            socialEngineering?: number;
-            /** Format: int64 */
-            toolPoisoning?: number;
-            /** Format: int64 */
-            verificationsFailed?: number;
-            /** Format: int64 */
-            verificationsPassed?: number;
-            /** Format: int64 */
-            voiceSynthetic?: number;
-            /** Format: int64 */
-            voiceWatermark?: number;
-        };
-        TotpConfirmRequest: {
-            code: string;
-            subjectId: string;
-        };
-        TotpConfirmResponse: {
-            billingStop?: components["schemas"]["BillingStop"];
-            confirmed?: boolean;
-            deprecationWarnings?: string[];
-            errors?: string[];
-            exception?: components["schemas"]["AutessaResponse_Draft"];
-            message?: string;
-            sessionToken?: string;
-        };
-        TotpEnrollRequest: {
-            label?: string;
-            phone?: string;
-            subjectId: string;
-        };
-        TotpEnrollResponse: {
-            billingStop?: components["schemas"]["BillingStop"];
-            deprecationWarnings?: string[];
-            enrollmentId?: string;
-            errors?: string[];
-            exception?: components["schemas"]["AutessaResponse_Draft"];
-            /** @description otpauth:// URI for the QR code. Shown once. */
-            otpauthUri?: string;
-            /** @description The same secret for manual entry. Shown once. */
-            secretBase32?: string;
-            sessionToken?: string;
-        };
-        TotpRemoveResponse: {
-            billingStop?: components["schemas"]["BillingStop"];
-            deprecationWarnings?: string[];
-            errors?: string[];
-            exception?: components["schemas"]["AutessaResponse_Draft"];
-            removed?: boolean;
-            sessionToken?: string;
-        };
-        TotpStatusResponse: {
-            billingStop?: components["schemas"]["BillingStop"];
-            confirmed?: boolean;
-            confirmedAt?: string;
-            createdAt?: string;
-            deprecationWarnings?: string[];
-            enrolled?: boolean;
-            errors?: string[];
-            exception?: components["schemas"]["AutessaResponse_Draft"];
-            label?: string;
-            phoneLast4?: string;
-            sessionToken?: string;
         };
         TranscriptTurn: {
             arguments?: {
@@ -7137,27 +7026,6 @@ export interface components {
             /** Format: double */
             threshold?: number;
         };
-        VoiceScoreRequest: {
-            audioB64?: string;
-            /** @description Default: detected from the bytes. */
-            audioFormat?: string;
-            /** @description An https link to the audio. */
-            fileUrl?: string;
-        };
-        VoiceScoreResponse: {
-            billingStop?: components["schemas"]["BillingStop"];
-            deprecationWarnings?: string[];
-            /** Format: double */
-            durationSeconds?: number;
-            errors?: string[];
-            exception?: components["schemas"]["AutessaResponse_Draft"];
-            label?: string;
-            /** Format: double */
-            score?: number;
-            sessionToken?: string;
-            watermark?: boolean;
-            windows?: components["schemas"]["WindowDto"][];
-        };
         WatermarkDto: {
             enabled?: boolean;
         };
@@ -7181,14 +7049,6 @@ export interface components {
             conditions?: components["schemas"]["WhereConditionDto"][];
             logicalOperator?: string;
         };
-        WindowDto: {
-            /** Format: double */
-            endS?: number;
-            /** Format: double */
-            score?: number;
-            /** Format: double */
-            startS?: number;
-        };
         WordOfDayDto: {
             dailyPush?: boolean;
             duressContacts?: string[];
@@ -7199,21 +7059,6 @@ export interface components {
             scope?: string;
             timeZone?: string;
             visibleToRoles?: string[];
-        };
-        WordOfDayResponse: {
-            billingStop?: components["schemas"]["BillingStop"];
-            /** @description The local date the word belongs to (yyyy-MM-dd). */
-            date?: string;
-            deprecationWarnings?: string[];
-            /** @description Only when the duress word is turned on. */
-            duressWord?: string;
-            errors?: string[];
-            exception?: components["schemas"]["AutessaResponse_Draft"];
-            sessionToken?: string;
-            timeZone?: string;
-            /** @description UTC time the word changes. */
-            validUntil?: string;
-            word?: string;
         };
         WriteRequest: {
             collab?: boolean;
@@ -7242,7 +7087,7 @@ export interface components {
         };
         /**
          * Autessa Manifest v2
-         * @description What `build` writes to .autessa/manifest.json and the deploy API applies. A superset of the marketplace bundle manifest: the same resource definitions, each with a stable logicalId (cross-references between resources use logicalIds), plus apps pushed from source, permissions, firewall settings, per-stage variables and content-hashed files.
+         * @description What `synth` writes to .autessa/manifest.json and the deploy API applies. A superset of the marketplace bundle manifest: the same resource definitions, each with a stable logicalId (cross-references between resources use logicalIds), plus apps pushed from source, permissions, per-stage variables and content-hashed files.
          */
         ManifestV2: {
             /** @constant */
@@ -7268,6 +7113,8 @@ export interface components {
                 phoneNumbers?: components["schemas"]["ManifestV2_phoneNumber"][];
                 appKeys?: components["schemas"]["ManifestV2_appKey"][];
                 workQueues?: components["schemas"]["ManifestV2_workQueue"][];
+                externalAgents?: components["schemas"]["ManifestV2_externalAgent"][];
+                companyFirewallSettings?: components["schemas"]["ManifestV2_companyFirewall"][];
                 content?: components["schemas"]["ManifestV2_content"][];
                 /** @description Run in this order, after the deploy. */
                 upgradeSteps?: components["schemas"]["ManifestV2_upgradeStep"][];
@@ -7287,14 +7134,344 @@ export interface components {
             };
             apps?: components["schemas"]["ManifestV2_app"][];
             permissions?: components["schemas"]["ManifestV2_permissions"];
-            firewallPolicies?: components["schemas"]["ManifestV2_firewallPolicy"][];
-            /** @description Placeholders resolved per stage: {{name}} anywhere in resources, apps, permissions, firewallPolicies or metadata. */
+            /** @description Not supported any more: leave it out, and give each agent its own config, firewall on the agent's entry. */
+            firewallPolicies?: unknown[];
+            /** @description Placeholders resolved per stage: {{name}} anywhere in resources, apps, permissions or metadata. */
             variables?: {
                 [key: string]: components["schemas"]["ManifestV2_variable"];
             };
             files?: components["schemas"]["ManifestV2_fileRef"][];
         };
-        ManifestV2_agent: components["schemas"]["ManifestV2_resource"];
+        ManifestV2_agent: {
+            /** @description The agent's firewall config. Left out, the project doesn't manage it, so what is set in the tenant stays; taken out of a project that had it, it is deleted, and nothing is checked for this agent. It counts as soon as the deploy has saved it. */
+            firewall?: components["schemas"]["ManifestV2_agentFirewall"];
+            /** @description The agent (name, description, agentInstructions, model, voiceConfig, tools). */
+            agent?: {
+                tools?: ({
+                    /** @description The tool's logicalId. */
+                    toolId?: string;
+                    /** @description What this agent may do with the tool: ALLOWED (the default), VERIFY_FIRST, WAIT_FOR_APPROVAL or BLOCKED. With WAIT_FOR_APPROVAL a company admin approves the call, or the rest of the conversation, first. It counts as soon as the deploy has saved it, also when the agent's firewall is off. Left out, what is set in the tenant stays; taken out of a project that had it, the tool is allowed again. */
+                    permission?: string;
+                } & {
+                    [key: string]: unknown;
+                })[];
+                voiceConfig?: components["schemas"]["ManifestV2_voiceConfig"];
+            } & {
+                [key: string]: unknown;
+            };
+        } & components["schemas"]["ManifestV2_resource"];
+        /** @description An agent's whole firewall config. A setting that isn't here has its default, so taking one out puts it back. {} is a firewall with every default: it only records. In a project, toolId and mcpServerId are the logicalIds of the project's tools and MCP servers. */
+        ManifestV2_agentFirewall: {
+            /**
+             * @description ON unless set. OFF keeps the settings and stops using them. What the agent may do with its tools still counts.
+             * @enum {unknown}
+             */
+            status?: "ON" | "OFF";
+            /**
+             * @description When a check is down or too slow: carry on (ALLOW, the default), stop only tools marked as returning sensitive data, or stop the step.
+             * @enum {unknown}
+             */
+            ifACheckCantRun?: "ALLOW" | "BLOCK_SENSITIVE_TOOLS" | "BLOCK";
+            /** @description What the person sees when their message, or an external agent's reply, is blocked. "Sorry, I can't help with that." unless set. */
+            blockedResponseText?: string;
+            /** @description What an external agent says. An Autessa agent has response checks of its own in its settings, so this isn't used for one. */
+            agentResponseChecks?: {
+                /**
+                 * @description API keys, tokens, passwords and private keys. MONITOR unless set.
+                 * @enum {unknown}
+                 */
+                secrets?: "OFF" | "MONITOR" | "REDACT" | "BLOCK";
+                /** @description Each kind on its own. MONITOR unless set, and OFF for email, phone and ipAddress. */
+                sensitiveData?: {
+                    /** @enum {unknown} */
+                    creditCard?: "OFF" | "MONITOR" | "REDACT" | "BLOCK";
+                    /** @enum {unknown} */
+                    ssn?: "OFF" | "MONITOR" | "REDACT" | "BLOCK";
+                    /** @enum {unknown} */
+                    bankAccount?: "OFF" | "MONITOR" | "REDACT" | "BLOCK";
+                    /** @enum {unknown} */
+                    iban?: "OFF" | "MONITOR" | "REDACT" | "BLOCK";
+                    /** @enum {unknown} */
+                    driversLicense?: "OFF" | "MONITOR" | "REDACT" | "BLOCK";
+                    /** @enum {unknown} */
+                    email?: "OFF" | "MONITOR" | "REDACT" | "BLOCK";
+                    /** @enum {unknown} */
+                    phone?: "OFF" | "MONITOR" | "REDACT" | "BLOCK";
+                    /** @enum {unknown} */
+                    ipAddress?: "OFF" | "MONITOR" | "REDACT" | "BLOCK";
+                };
+                /**
+                 * @description The names of the agent's tools. MONITOR unless set.
+                 * @enum {unknown}
+                 */
+                toolLeak?: "OFF" | "MONITOR" | "REDACT" | "BLOCK";
+                /** @description Your own rules for replies. A separate AI model reviews each reply against them, which costs extra. */
+                policy?: {
+                    rules?: {
+                        /** @description A rule in a plain sentence, such as "Never give medical advice". */
+                        rule?: string;
+                        /**
+                         * @description MONITOR unless set.
+                         * @enum {unknown}
+                         */
+                        action?: "OFF" | "MONITOR" | "BLOCK";
+                    }[];
+                };
+            };
+            /** @description What the person sends. */
+            userInputs?: {
+                /**
+                 * @description Attempts to give the agent hidden or new instructions. MONITOR unless set.
+                 * @enum {unknown}
+                 */
+                promptInjection?: "OFF" | "MONITOR" | "VERIFY_FIRST" | "WAIT_FOR_APPROVAL" | "BLOCK";
+                /**
+                 * @description Someone pressuring or manipulating the agent. OFF unless set. Costs extra.
+                 * @enum {unknown}
+                 */
+                pressureTactics?: "OFF" | "MONITOR" | "VERIFY_FIRST" | "WAIT_FOR_APPROVAL" | "BLOCK";
+                /**
+                 * @description A computer-made voice, on calls. OFF unless set. Costs extra.
+                 * @enum {unknown}
+                 */
+                syntheticVoice?: "OFF" | "MONITOR" | "VERIFY_FIRST" | "WAIT_FOR_APPROVAL" | "BLOCK";
+                /**
+                 * @description A suspicious caller ID, on calls. OFF unless set. Costs extra.
+                 * @enum {unknown}
+                 */
+                callerId?: "OFF" | "MONITOR" | "VERIFY_FIRST" | "WAIT_FOR_APPROVAL" | "BLOCK";
+                /**
+                 * @description A person acting differently from what they've done before. OFF unless set. Costs extra.
+                 * @enum {unknown}
+                 */
+                unusualBehavior?: "OFF" | "MONITOR" | "VERIFY_FIRST" | "WAIT_FOR_APPROVAL" | "BLOCK";
+            };
+            /** @description Tools that have no settings of their own in Autessa: every tool of an external agent, and the MCP tools an Autessa agent gets straight from a server. */
+            tools?: {
+                /** @description For every tool that isn't in the list, and for what a listed tool doesn't set. */
+                defaults?: {
+                    /**
+                     * @description Whether the tool returns sensitive data. Record limits, BLOCK_SENSITIVE_TOOLS and afterReadingSensitiveData go by it. UNKNOWN unless set.
+                     * @enum {unknown}
+                     */
+                    returnsSensitiveData?: "YES" | "NO" | "UNKNOWN";
+                    /**
+                     * @description What the agent may do with the tool. ALLOWED unless set.
+                     * @enum {unknown}
+                     */
+                    permission?: "ALLOWED" | "VERIFY_FIRST" | "WAIT_FOR_APPROVAL" | "BLOCKED";
+                    /** @description The tool's own ways to verify, when it asks. The person has to pass one. */
+                    verification?: {
+                        methods?: ("AUTHENTICATOR_CODE" | "APPROVE_ON_PHONE" | "WORD_OF_THE_DAY" | "PASSPHRASE")[];
+                        /** @description How long verifying lasts for this tool. */
+                        verifiedForMinutes?: number | string;
+                    };
+                    /** @description What is looked for each time the tool is called. MONITOR only records, and is the default, except for email, phone and ipAddress, which are OFF. */
+                    toolCallChecks?: {
+                        /**
+                         * @description Hidden instructions in what the tool returns. After VERIFY_FIRST or WAIT_FOR_APPROVAL finds something, the next tool waits.
+                         * @enum {unknown}
+                         */
+                        promptInjectionInResults?: "OFF" | "MONITOR" | "VERIFY_FIRST" | "WAIT_FOR_APPROVAL" | "BLOCK";
+                        /**
+                         * @description An API key, token, password or private key in a call to the tool. REDACT runs the call without it. VERIFY_FIRST and WAIT_FOR_APPROVAL hold that call itself.
+                         * @enum {unknown}
+                         */
+                        secretsInToolCalls?: "OFF" | "MONITOR" | "REDACT" | "VERIFY_FIRST" | "WAIT_FOR_APPROVAL" | "BLOCK";
+                        /** @description Personal data in a call to the tool, each kind on its own. */
+                        sensitiveDataInToolCalls?: {
+                            /** @enum {unknown} */
+                            creditCard?: "OFF" | "MONITOR" | "REDACT" | "VERIFY_FIRST" | "WAIT_FOR_APPROVAL" | "BLOCK";
+                            /** @enum {unknown} */
+                            ssn?: "OFF" | "MONITOR" | "REDACT" | "VERIFY_FIRST" | "WAIT_FOR_APPROVAL" | "BLOCK";
+                            /** @enum {unknown} */
+                            bankAccount?: "OFF" | "MONITOR" | "REDACT" | "VERIFY_FIRST" | "WAIT_FOR_APPROVAL" | "BLOCK";
+                            /** @enum {unknown} */
+                            iban?: "OFF" | "MONITOR" | "REDACT" | "VERIFY_FIRST" | "WAIT_FOR_APPROVAL" | "BLOCK";
+                            /** @enum {unknown} */
+                            driversLicense?: "OFF" | "MONITOR" | "REDACT" | "VERIFY_FIRST" | "WAIT_FOR_APPROVAL" | "BLOCK";
+                            /** @enum {unknown} */
+                            email?: "OFF" | "MONITOR" | "REDACT" | "VERIFY_FIRST" | "WAIT_FOR_APPROVAL" | "BLOCK";
+                            /** @enum {unknown} */
+                            phone?: "OFF" | "MONITOR" | "REDACT" | "VERIFY_FIRST" | "WAIT_FOR_APPROVAL" | "BLOCK";
+                            /** @enum {unknown} */
+                            ipAddress?: "OFF" | "MONITOR" | "REDACT" | "VERIFY_FIRST" | "WAIT_FOR_APPROVAL" | "BLOCK";
+                        };
+                    };
+                    /** @description What is looked for in what the tool says about itself. OFF unless set. Each time costs extra. With BLOCK the agent never gets the tool. */
+                    descriptionChecks?: {
+                        /**
+                         * @description Hidden text, or instructions to the AI, in the tool's name, description or inputs.
+                         * @enum {unknown}
+                         */
+                        promptInjection?: "OFF" | "MONITOR" | "BLOCK";
+                        /**
+                         * @description A tool that asks for more than its description says it needs.
+                         * @enum {unknown}
+                         */
+                        tooMuchAccess?: "OFF" | "MONITOR" | "BLOCK";
+                    };
+                };
+                list?: {
+                    /**
+                     * @description Whether the tool returns sensitive data. Record limits, BLOCK_SENSITIVE_TOOLS and afterReadingSensitiveData go by it. As in defaults unless set.
+                     * @enum {unknown}
+                     */
+                    returnsSensitiveData?: "YES" | "NO" | "UNKNOWN";
+                    /**
+                     * @description What the agent may do with the tool. As in defaults unless set.
+                     * @enum {unknown}
+                     */
+                    permission?: "ALLOWED" | "VERIFY_FIRST" | "WAIT_FOR_APPROVAL" | "BLOCKED";
+                    /** @description The tool's own ways to verify, when it asks. The person has to pass one. */
+                    verification?: {
+                        methods?: ("AUTHENTICATOR_CODE" | "APPROVE_ON_PHONE" | "WORD_OF_THE_DAY" | "PASSPHRASE")[];
+                        /** @description How long verifying lasts for this tool. */
+                        verifiedForMinutes?: number | string;
+                    };
+                    /** @description What is looked for each time the tool is called. MONITOR only records, and is the default, except for email, phone and ipAddress, which are OFF. */
+                    toolCallChecks?: {
+                        /**
+                         * @description Hidden instructions in what the tool returns. After VERIFY_FIRST or WAIT_FOR_APPROVAL finds something, the next tool waits.
+                         * @enum {unknown}
+                         */
+                        promptInjectionInResults?: "OFF" | "MONITOR" | "VERIFY_FIRST" | "WAIT_FOR_APPROVAL" | "BLOCK";
+                        /**
+                         * @description An API key, token, password or private key in a call to the tool. REDACT runs the call without it. VERIFY_FIRST and WAIT_FOR_APPROVAL hold that call itself.
+                         * @enum {unknown}
+                         */
+                        secretsInToolCalls?: "OFF" | "MONITOR" | "REDACT" | "VERIFY_FIRST" | "WAIT_FOR_APPROVAL" | "BLOCK";
+                        /** @description Personal data in a call to the tool, each kind on its own. */
+                        sensitiveDataInToolCalls?: {
+                            /** @enum {unknown} */
+                            creditCard?: "OFF" | "MONITOR" | "REDACT" | "VERIFY_FIRST" | "WAIT_FOR_APPROVAL" | "BLOCK";
+                            /** @enum {unknown} */
+                            ssn?: "OFF" | "MONITOR" | "REDACT" | "VERIFY_FIRST" | "WAIT_FOR_APPROVAL" | "BLOCK";
+                            /** @enum {unknown} */
+                            bankAccount?: "OFF" | "MONITOR" | "REDACT" | "VERIFY_FIRST" | "WAIT_FOR_APPROVAL" | "BLOCK";
+                            /** @enum {unknown} */
+                            iban?: "OFF" | "MONITOR" | "REDACT" | "VERIFY_FIRST" | "WAIT_FOR_APPROVAL" | "BLOCK";
+                            /** @enum {unknown} */
+                            driversLicense?: "OFF" | "MONITOR" | "REDACT" | "VERIFY_FIRST" | "WAIT_FOR_APPROVAL" | "BLOCK";
+                            /** @enum {unknown} */
+                            email?: "OFF" | "MONITOR" | "REDACT" | "VERIFY_FIRST" | "WAIT_FOR_APPROVAL" | "BLOCK";
+                            /** @enum {unknown} */
+                            phone?: "OFF" | "MONITOR" | "REDACT" | "VERIFY_FIRST" | "WAIT_FOR_APPROVAL" | "BLOCK";
+                            /** @enum {unknown} */
+                            ipAddress?: "OFF" | "MONITOR" | "REDACT" | "VERIFY_FIRST" | "WAIT_FOR_APPROVAL" | "BLOCK";
+                        };
+                    };
+                    /** @description What is looked for in what the tool says about itself. OFF unless set. Each time costs extra. With BLOCK the agent never gets the tool. */
+                    descriptionChecks?: {
+                        /**
+                         * @description Hidden text, or instructions to the AI, in the tool's name, description or inputs.
+                         * @enum {unknown}
+                         */
+                        promptInjection?: "OFF" | "MONITOR" | "BLOCK";
+                        /**
+                         * @description A tool that asks for more than its description says it needs.
+                         * @enum {unknown}
+                         */
+                        tooMuchAccess?: "OFF" | "MONITOR" | "BLOCK";
+                    };
+                    /** @description The tool's name, in the app or on the MCP server. */
+                    tool?: string;
+                    /** @description An Autessa agent: the logicalId of the project's MCP server. Always needed there. */
+                    mcpServerId?: string;
+                    /** @description An external agent: the server's name in the app, if the app uses several. */
+                    mcpServer?: string;
+                    /** @description Where the records are in the result, such as results or data.customers. Counted automatically unless set. */
+                    recordPath?: string;
+                }[];
+            };
+            data?: {
+                /** @description How many sensitive records the agent may access. No limits unless some are here. */
+                sensitiveRecordLimits?: {
+                    /** @description An Autessa agent: the logicalId of one of the project's tools. The limit is only for that tool. */
+                    toolId?: string;
+                    /** @description The name of a tool with no settings of its own in Autessa. The limit is only for that tool. */
+                    tool?: string;
+                    /** @description With tool, on an Autessa agent: as in tools.list. */
+                    mcpServerId?: string;
+                    /** @description With tool, on an external agent: as in tools.list. */
+                    mcpServer?: string;
+                    max?: number | string;
+                    /**
+                     * @description Who the count is for. AGENT is everyone together.
+                     * @enum {unknown}
+                     */
+                    scope?: "PERSON" | "CONVERSATION" | "AGENT";
+                    /**
+                     * @description The time it covers. Not with CONVERSATION.
+                     * @enum {unknown}
+                     */
+                    window?: "HOUR" | "DAY";
+                    /**
+                     * @description What happens to a result that goes over. BLOCK unless set.
+                     * @enum {unknown}
+                     */
+                    action?: "MONITOR" | "VERIFY_FIRST" | "WAIT_FOR_APPROVAL" | "BLOCK";
+                }[];
+            };
+            /** @description Where tools can send data. */
+            destinations?: {
+                websites?: {
+                    /**
+                     * @description ANY unless set: no limit. ONLY_LISTED allows nothing else, so with an empty list nothing at all. ALL_EXCEPT_LISTED allows everything else.
+                     * @enum {unknown}
+                     */
+                    allow?: "ANY" | "ONLY_LISTED" | "ALL_EXCEPT_LISTED";
+                    /** @description Websites by name, such as example.com. Subdomains are included. */
+                    list?: string[];
+                    /**
+                     * @description A website that isn't allowed. WAIT_FOR_APPROVAL unless set, and BLOCK for an external agent.
+                     * @enum {unknown}
+                     */
+                    ifNotAllowed?: "MONITOR" | "VERIFY_FIRST" | "WAIT_FOR_APPROVAL" | "BLOCK";
+                };
+                email?: {
+                    /**
+                     * @description As for websites.
+                     * @enum {unknown}
+                     */
+                    allow?: "ANY" | "ONLY_LISTED" | "ALL_EXCEPT_LISTED";
+                    /** @description Whom an email can go to: one address, such as ana@example.com, or *@example.com for everyone at that domain and its subdomains. */
+                    list?: string[];
+                    /**
+                     * @description An address that isn't allowed. As for websites.
+                     * @enum {unknown}
+                     */
+                    ifNotAllowed?: "MONITOR" | "VERIFY_FIRST" | "WAIT_FOR_APPROVAL" | "BLOCK";
+                };
+                /**
+                 * @description When data is sent out later in a conversation that has read sensitive data. MONITOR unless set.
+                 * @enum {unknown}
+                 */
+                afterReadingSensitiveData?: "OFF" | "MONITOR" | "VERIFY_FIRST" | "WAIT_FOR_APPROVAL" | "BLOCK";
+            };
+            /** @description A second opinion on what a check caught, before anything happens. Costs extra each time. */
+            aiJudge?: {
+                /**
+                 * @description OFF unless set.
+                 * @enum {unknown}
+                 */
+                status?: "ON" | "OFF";
+                /** @description All four unless set. */
+                checks?: ("promptInjection" | "promptInjectionInResults" | "promptInjectionInDescription" | "pressureTactics")[];
+            };
+            /** @description How people prove who they are, when something says VERIFY_FIRST. The ways are the company's: see companyFirewallSettings. */
+            verification?: {
+                /** @description The company's ways to verify that this agent doesn't use, such as WORD_OF_THE_DAY for an agent that customers talk to. None unless set. APPROVE_ON_PHONE is never used for an external agent. */
+                skipMethods?: ("AUTHENTICATOR_CODE" | "APPROVE_ON_PHONE" | "WORD_OF_THE_DAY" | "PASSPHRASE")[];
+            };
+        };
+        /** @description An agent that runs in your own app. Autessa makes its firewallId the first time it is deployed, and it stays the same after that, also under another name. Use {{ref:<logicalId>}} for it in a tool, in an app's files, and in a phone number's routing.externalAgent.firewallId; the app sends it with every check. Taken out of the project, a deploy with prune deletes it: checks with its firewallId are refused, and calls to phone numbers connected to it come through unchecked. */
+        ManifestV2_externalAgent: {
+            logicalId: components["schemas"]["ManifestV2_logicalId"];
+            /** @description Its name in Autessa. The logicalId unless set. An Autessa agent of the company can't have the same one. */
+            name?: string;
+            firewall?: components["schemas"]["ManifestV2_agentFirewall"];
+        };
         /** @description Which project resources an existing client API key (matched by name) may reach. Deploy never creates keys. */
         ManifestV2_apiKeyScope: {
             logicalId?: components["schemas"]["ManifestV2_logicalId"];
@@ -7429,14 +7606,6 @@ export interface components {
             hash: components["schemas"]["ManifestV2_sha256"];
             size?: number;
         };
-        ManifestV2_firewallPolicy: {
-            logicalId?: components["schemas"]["ManifestV2_logicalId"];
-            agent: components["schemas"]["ManifestV2_logicalId"];
-            /** @description The agent's AI Application Firewall setting: agentSetting (OFF|COMPANY|CUSTOM), mode (OFF|MONITOR|ENFORCE), failMode (OPEN|CLOSED), sections and rules. */
-            setting: {
-                [key: string]: unknown;
-            };
-        };
         ManifestV2_grant: {
             resource: components["schemas"]["ManifestV2_logicalId"];
             principal: components["schemas"]["ManifestV2_principal"];
@@ -7449,7 +7618,14 @@ export interface components {
         ManifestV2_level: "VIEW" | "USE" | "EDIT" | "ADMIN" | "READ" | "WRITE" | "PUBLISH" | "REVEAL";
         /** @description Stable id of a construct, unique in the project. Deploys match resources on it. */
         ManifestV2_logicalId: string;
-        ManifestV2_manager: components["schemas"]["ManifestV2_resource"];
+        ManifestV2_manager: {
+            /** @description The Multi-Agent (name, description, instructions, model, voiceConfig, agents). */
+            manager?: {
+                voiceConfig?: components["schemas"]["ManifestV2_voiceConfig"];
+            } & {
+                [key: string]: unknown;
+            };
+        } & components["schemas"]["ManifestV2_resource"];
         ManifestV2_permissions: {
             grants?: components["schemas"]["ManifestV2_grant"][];
             roles?: components["schemas"]["ManifestV2_role"][];
@@ -7473,7 +7649,7 @@ export interface components {
             };
             routing?: {
                 agentRef?: components["schemas"]["ManifestV2_logicalId"];
-                /** @description ExternalAgentRouting {url, mode, authSecretName | authSecretRef, voice, greeting, firewall, redactAfterCall}. */
+                /** @description ExternalAgentRouting {url, mode, authSecretName | authSecretRef, voice, greeting, firewallId, redactAfterCall}. firewallId is the external agent whose firewall config checks the calls: {{ref:<logicalId>}} for one of the project, or the firewallId of another one in the company. Left out, none does. */
                 externalAgent?: {
                     [key: string]: unknown;
                 };
@@ -7583,6 +7759,10 @@ export interface components {
         ManifestV2_tool: {
             /** @description The tool (name, description, toolConfig {toolType, config}, arguments). Omit toolConfig.config.script when source is given. */
             tool?: {
+                authGate?: components["schemas"]["ManifestV2_authGate"];
+                disclosure?: components["schemas"]["ManifestV2_disclosure"];
+                toolCallChecks?: components["schemas"]["ManifestV2_toolCallChecks"];
+            } & {
                 [key: string]: unknown;
             };
             /** @description AutessaScript source by content hash (tools/x.as); inlined as the script at deploy. */
@@ -7592,6 +7772,137 @@ export interface components {
             };
             connectorRefs?: components["schemas"]["ManifestV2_logicalId"][];
         } & components["schemas"]["ManifestV2_resource"];
+        /** @description Verify before use: the person proves who they are before an agent runs the tool. It counts as soon as the deploy has saved it, for every agent that uses the tool. Left out, what is set in the tenant stays; taken out of a project that had it, it is turned off. */
+        ManifestV2_authGate: {
+            /**
+             * @description Turns it on. OFF unless set.
+             * @enum {unknown}
+             */
+            status?: "ON" | "OFF";
+            /** @description All of them must be passed. Left out: the company's, in companyFirewallSettings, except those that the agent skips, and one is enough. APP_RECORD is for callers who aren't in the company. */
+            methods?: ("AUTHENTICATOR_CODE" | "APPROVE_ON_PHONE" | "WORD_OF_THE_DAY" | "PASSPHRASE" | "APP_RECORD")[];
+            /** @description With PASSPHRASE: the name of a passphrase in the tenant, never the phrase itself. */
+            passphrase?: string;
+            /** @description How long verifying lasts for this tool. Left out: as long as the company says. */
+            verifiedForMinutes?: number | string;
+            /** @description With APP_RECORD: the logicalId of the tool that checks what the caller keys in. */
+            verifierToolId?: string;
+            /** @description With APP_RECORD: what the caller keys in. */
+            verifyFields?: {
+                name?: string;
+                prompt?: string;
+                minDigits?: number | string;
+                maxDigits?: number | string;
+            }[];
+            /** @description With APP_RECORD: the argument of this tool that is always filled with the verified person's ID. */
+            subjectArg?: string;
+        };
+        /** @description Sensitive records: whether the tool returns sensitive data, and how its records are counted. Saved like authGate. */
+        ManifestV2_disclosure: {
+            /**
+             * @description With YES, the limits of an agent's firewall count what the tool returns, and its destinations.afterReadingSensitiveData says what may be sent out after it. UNKNOWN unless set.
+             * @enum {unknown}
+             */
+            returnsSensitiveData?: "YES" | "NO" | "UNKNOWN";
+            /**
+             * @description Each call, each item at recordPath, or each different value at recordPath. Left out, the longest list in the result counts, or the rows of a table.
+             * @enum {unknown}
+             */
+            countBy?: "CALL" | "RESULT_ITEMS" | "DISTINCT_VALUES";
+            /** @description Where the records are in the result, such as results or results[].employeeId. */
+            recordPath?: string;
+            /** @description What the records are called. */
+            label?: string;
+        };
+        /** @description What the firewall looks for each time the tool is called, for every agent that uses it and whose firewall is on. Saved like authGate. */
+        ManifestV2_toolCallChecks: {
+            /**
+             * @description Hidden instructions in what the tool returns. After VERIFY_FIRST or WAIT_FOR_APPROVAL finds something, the next tool waits. MONITOR unless set.
+             * @enum {unknown}
+             */
+            promptInjectionInResults?: "OFF" | "MONITOR" | "VERIFY_FIRST" | "WAIT_FOR_APPROVAL" | "BLOCK";
+            /**
+             * @description An API key, token, password or private key in a call to the tool. REDACT runs the call without it. VERIFY_FIRST and WAIT_FOR_APPROVAL hold that call itself. MONITOR unless set.
+             * @enum {unknown}
+             */
+            secretsInToolCalls?: "OFF" | "MONITOR" | "REDACT" | "VERIFY_FIRST" | "WAIT_FOR_APPROVAL" | "BLOCK";
+            /** @description Personal data in a call to the tool, each kind on its own. MONITOR unless set, and OFF for email, phone and ipAddress. */
+            sensitiveDataInToolCalls?: {
+                /** @enum {unknown} */
+                creditCard?: "OFF" | "MONITOR" | "REDACT" | "VERIFY_FIRST" | "WAIT_FOR_APPROVAL" | "BLOCK";
+                /** @enum {unknown} */
+                ssn?: "OFF" | "MONITOR" | "REDACT" | "VERIFY_FIRST" | "WAIT_FOR_APPROVAL" | "BLOCK";
+                /** @enum {unknown} */
+                bankAccount?: "OFF" | "MONITOR" | "REDACT" | "VERIFY_FIRST" | "WAIT_FOR_APPROVAL" | "BLOCK";
+                /** @enum {unknown} */
+                iban?: "OFF" | "MONITOR" | "REDACT" | "VERIFY_FIRST" | "WAIT_FOR_APPROVAL" | "BLOCK";
+                /** @enum {unknown} */
+                driversLicense?: "OFF" | "MONITOR" | "REDACT" | "VERIFY_FIRST" | "WAIT_FOR_APPROVAL" | "BLOCK";
+                /** @enum {unknown} */
+                email?: "OFF" | "MONITOR" | "REDACT" | "VERIFY_FIRST" | "WAIT_FOR_APPROVAL" | "BLOCK";
+                /** @enum {unknown} */
+                phone?: "OFF" | "MONITOR" | "REDACT" | "VERIFY_FIRST" | "WAIT_FOR_APPROVAL" | "BLOCK";
+                /** @enum {unknown} */
+                ipAddress?: "OFF" | "MONITOR" | "REDACT" | "VERIFY_FIRST" | "WAIT_FOR_APPROVAL" | "BLOCK";
+            };
+        };
+        ManifestV2_voiceConfig: {
+            voiceModel?: string;
+            voiceName?: string;
+            /** @description ON adds a hidden mark to the voice, so a recording of it can be recognized. OFF is the default. Saved like a tool's permission. */
+            voiceWatermark?: string;
+        } & {
+            [key: string]: unknown;
+        };
+        /** @description The company's Company Firewall Settings. At most one entry. Taken out of the project, a deploy with prune puts every setting back to its default, unless the company had them before the project did. */
+        ManifestV2_companyFirewall: {
+            logicalId: components["schemas"]["ManifestV2_logicalId"];
+            settings?: components["schemas"]["ManifestV2_companyFirewallSettings"];
+        };
+        /** @description The company's Company Firewall Settings, for every agent in it. A setting that isn't here has its default. Passphrases themselves never go in a project, only the name of one. Needs a company admin. */
+        ManifestV2_companyFirewallSettings: {
+            wordOfTheDay?: {
+                /**
+                 * @description OFF unless set.
+                 * @enum {unknown}
+                 */
+                status?: "ON" | "OFF";
+                /** @description Company roles that can see the word. Only admins unless set. */
+                visibleTo?: string[];
+                /** @description When the word changes, such as America/New_York. UTC unless set. */
+                timeZone?: string;
+                /**
+                 * @description A notification at 8:00 that today's word is ready. OFF unless set.
+                 * @enum {unknown}
+                 */
+                dailyReminder?: "ON" | "OFF";
+                /** @description A second daily word, for someone who is forced to verify. */
+                duressWord?: {
+                    /**
+                     * @description OFF unless set.
+                     * @enum {unknown}
+                     */
+                    status?: "ON" | "OFF";
+                    /** @description Who to alert besides admins: emails of company members. */
+                    alsoAlert?: string[];
+                };
+            };
+            /** @description The ways to verify, in order: a person is asked for the first one that works for them. AUTHENTICATOR_CODE, APPROVE_ON_PHONE and WORD_OF_THE_DAY unless set. With an empty list nobody can verify. */
+            methods?: ("AUTHENTICATOR_CODE" | "APPROVE_ON_PHONE" | "WORD_OF_THE_DAY" | "PASSPHRASE")[];
+            /** @description With PASSPHRASE: the passphrase's name in the company, never the phrase itself. */
+            passphrase?: string;
+            /** @description How long verifying lasts. 30 unless set. */
+            verifiedForMinutes?: number | string;
+            /** @description Wrong answers before a person is locked out of an agent. 3 unless set. */
+            maxAttempts?: number | string;
+            /** @description How long a lockout lasts. 15 unless set. */
+            lockoutMinutes?: number | string;
+            /**
+             * @description AFTER_TIME: after lockoutMinutes. ADMIN_UNLOCKS: only when a company admin unlocks the person; admins are notified at once. AFTER_TIME unless set.
+             * @enum {unknown}
+             */
+            lockoutEnds?: "AFTER_TIME" | "ADMIN_UNLOCKS";
+        };
         /** @description A shared AutessaScript type (types/x.as), kept in the company's script library under its name. */
         ManifestV2_type: {
             logicalId: components["schemas"]["ManifestV2_logicalId"];
@@ -7676,392 +7987,465 @@ export interface components {
             /** @description Pass as cursor for the next page; absent or null on the last page. */
             nextCursor?: string;
         };
+        /** @description Where the person is. Only your app knows it. */
         FirewallOrigin: {
-            ip?: string;
+            /** @description Their country, as a two-letter code. */
             country?: string;
+            /** @description Their IP address. */
+            ip?: string;
+            /** @description Their browser or app. */
             userAgent?: string;
         };
-        /** @description The tool's sensitive-records rule, for disclosure limits. */
+        /** @description Whether a tool returns sensitive records, and how to count them. */
         FirewallToolDisclosure: {
-            sensitive?: boolean;
+            /** @description CALL, RESULT_ITEMS or DISTINCT_VALUES. Left out: the items at path, or else the longest list in the result. */
             countBy?: string;
+            /** @description Where the records are in the result, such as results or results[].employeeId. */
             path?: string;
+            /** @description True when it does, false when it doesn't. */
+            sensitive?: boolean;
         };
+        /** @description One step of a conversation of your own agent, to be checked. A field that isn't listed here is refused. */
         FirewallInspectRequest: {
-            /** @description The conversation. The session id that /clients/aaf/session/start returned for it (it starts with aafs1., see docs/SESSION-TOKENS.md), or that your own server signed: one per conversation, for this request's subjectId. The first subjectId to use a conversation keeps it, so start a new conversation when the person changes, including when they sign in. A signed id that is forged, expired or someone else's is refused with an error, never let through. A plain id that isn't signed is still accepted; that will end, so start a session. */
-            sessionId: string;
-            /** @enum {string} */
-            phase: "USER_INPUT" | "TOOL_CALL" | "TOOL_RESULT" | "FINAL_RESPONSE" | "VOICE";
-            /** @description Your stable id for the end user (for unusual-request baselines and disclosure limits). */
-            subjectId?: string;
-            /** @description A named API policy; omitted = the company default. */
-            policyName?: string;
-            /** @description USER_INPUT and FINAL_RESPONSE. */
-            text?: string;
-            /** @description TOOL_CALL and TOOL_RESULT. */
-            toolName?: string;
-            /** @description Optional tool kind (for example API_CALL, SEND_EMAIL) for the egress checks. */
-            toolType?: string;
-            /** @description The tool's arguments (TOOL_CALL). */
+            /** @description TOOL_CALL: the arguments. TOOL_RESULT: the arguments the tool ran with. */
             args?: {
                 [key: string]: unknown;
             };
-            /** @description The tool's result (TOOL_RESULT). */
-            result?: Record<string, unknown> | unknown[] | string | number | boolean | null;
-            /** @description Caller audio (base64), scored for a synthetic voice (VOICE). */
+            /** @description VOICE, or with another step: what the person said, as base64. */
             audioB64?: string;
-            /**
-             * @description Default pcm16_16k.
-             * @enum {string}
-             */
-            audioFormat?: "pcm16_16k" | "wav";
-            origin?: components["schemas"]["FirewallOrigin"];
-            /** @description STIR/SHAKEN verstat (or the same values) for a phone caller. */
+            /** @description The audio's format: pcm16_16k (default) or wav. */
+            audioFormat?: string;
+            /** @description The phone call this step is part of, when it came to one of your Autessa phone numbers: the one your agent got when the call started. Without it, what was heard on the call can't hold a tool, and a message is charged twice. */
+            callId?: string;
+            /** @description Twilio's StirVerstat for a phone caller, or the same values. */
             callerIdAttestation?: string;
-            /** @description Optional. The tool's sensitive-records rule, for disclosure limits. It can add protection for a tool, never remove it: when the policy has a setting for this tool, the policy's setting is used. */
+            /** @description Which external agent this is: its firewall config decides. Autessa makes the ID when the agent is created. An ID Autessa doesn't know is an error. */
+            firewallId: string;
+            /** @description Where the person is. A country they never used before counts as unusual behavior, and wrong answers when verifying are also counted by IP address. */
+            origin?: components["schemas"]["FirewallOrigin"];
+            /** @description Which step this is. */
+            phase: string;
+            /** @description TOOL_RESULT: what the tool returned, any JSON value. */
+            result?: unknown;
+            /** @description The conversation: the signed session id that /clients/aaf/session/start returned for it (it starts with aafs1.), or that your own server signed, unchanged. One per conversation, for this request's subjectId. The first person to use a conversation keeps it, so start a new one when the person changes, including when they sign in. */
+            sessionId: string;
+            /** @description Your own ID for the person, exactly as the session was started with. It comes from your server's sign-in, never from the browser or the AI: Autessa can't check that it is the right person. Without one nobody can verify, and limits for each person can't count. */
+            subjectId?: string;
+            /** @description USER_INPUT: what the person said. FINAL_RESPONSE: the whole reply, before the person sees it. A reply sent in pieces is only checked piece by piece. Required for both, but it can be empty, and isn't needed with audioB64. */
+            text?: string;
+            /** @description Whether the tool returns sensitive records, and how to count them. It can add protection, never remove it: what the agent's config says about the tool comes first. */
             toolDisclosure?: components["schemas"]["FirewallToolDisclosure"];
-            /** @description Optional. Marks the tool as needing a verified person. It can add protection for a tool, never remove it: when the policy has a setting for this tool, the policy's setting is used. */
+            /** @description True when the tool needs a verified person. It can add protection, never remove it. */
             toolGated?: boolean;
-            /** @description Reserved for outside checks' results. Not accepted yet: ignored until the feature ships. */
-            signals?: components["schemas"]["FirewallSignal"][];
-            /** @description TOOL_CALL and TOOL_RESULT: the MCP server the tool comes from, as the same name TOOL_DEFINITIONS sends in `server`. Leave it out for a tool of your own app. It decides which of the policy's per-tool settings apply. */
+            /** @description The tool's name in your app. TOOL_CALL: required. TOOL_RESULT: when you know it. */
+            toolName?: string;
+            /** @description TOOL_CALL and TOOL_RESULT: the MCP server the tool is on, by the same name as `server` in the tool list. Leave it out for a tool of your own app. */
             toolServer?: string;
+            /** @description Optional. What kind of tool it is, such as SEND_EMAIL. One that always sends counts as sending data out, also without an address in args. */
+            toolType?: string;
+            /** @description TOOL_DEFINITIONS: the tools your agent is about to be given. */
+            tools?: components["schemas"]["FirewallToolDefinition"][];
+            /** @description True when the person speaks their answers. A verification is then worded for it. */
+            voice?: boolean;
         };
+        /** @description Something that was found. */
         FirewallFinding: {
-            code?: string;
-            detail?: string;
-            score?: number;
+            /** @description What the settings ask for: MONITOR, REDACT, VERIFY_FIRST or BLOCK. For a tool list, what happens to that one tool: ALLOW, MONITOR, or BLOCK when it is withheld. */
             action?: string;
-            /** @description CUSTOM_RULE only. */
-            ruleId?: string;
-            ruleName?: string;
+            /** @description What the AI judge said about it: AGREED, CLEARED (a false alarm, so it is only recorded), NO_ANSWER or TOO_LONG. Absent when it wasn't asked. */
+            aiJudge?: string;
+            /** @description The reason, as in `reasons`. */
+            code?: string;
+            /** @description In plain words, for your logs. It never has the text that was found. */
+            detail?: string;
+            /** @description For a tool list: TOOL_POISONING, HIDDEN_INSTRUCTIONS or EXCESSIVE_PERMISSION, the same as code. */
+            kind?: string;
+            /** @description For a tool list: the server that tool is on. */
+            server?: string;
+            /** @description For a tool list: the tool it is about. */
+            toolName?: string;
         };
-        FirewallInspectResponse: components["schemas"]["AutessaResponse_Draft"] & {
-            /**
-             * @description ALLOW, FLAG, CHALLENGE, REQUIRE_APPROVAL or BLOCK. An action you don't know counts as BLOCK. What each one does at each phase is in x-autessa-firewall-actions.
-             * @enum {string}
-             */
-            action?: "ALLOW" | "FLAG" | "CHALLENGE" | "REQUIRE_APPROVAL" | "BLOCK";
-            /** @description False in monitor mode: the action is what the policy would do. */
-            enforced?: boolean;
-            /** @description Why, as reason codes (for example PROMPT_INJECTION). Codes are open-ended: new ones are added, so handle a code you don't know. These two are being rolled out and don't appear where they aren't on yet: TOOL_WITHHELD (BLOCK, at TOOL_CALL): the tool was withheld by a TOOL_DEFINITIONS check earlier in this session, so it can't be called. APPROVAL_REJECTED (BLOCK, at TOOL_CALL): an admin rejected this exact call; tell the person it was rejected. */
-            reasons?: string[];
-            findings?: components["schemas"]["FirewallFinding"][];
-            challenge?: components["schemas"]["FirewallChallenge"];
-            voice?: components["schemas"]["FirewallVoice"];
+        /** @description What to do with the step. Follow `instructions`. Anything you don't know, in them or as `action`, counts as BLOCK. */
+        FirewallInspectResponse: {
+            /** @description In the words of the agent's firewall config. ALLOW: go on. MONITOR: go on, something was recorded. REDACT: a call or a reply goes on, but only as the instructions have it. VERIFY_FIRST: the person has to verify first. WAIT_FOR_APPROVAL: an admin has to approve (not used for external agents yet). BLOCK: stop. What each one does at each step is in x-autessa-firewall-actions. */
+            action?: string;
+            /** @description How the request compares with what this person did before. */
             anomaly?: components["schemas"]["FirewallAnomaly"];
-            disclosure?: components["schemas"]["FirewallDisclosure"];
-            /** @description The recorded event, when one was recorded. On REQUIRE_APPROVAL with enforced true it is the approval ID: the request an admin approves or rejects. In monitor mode no request is created, so there is nothing to approve. Being rolled out, so code for both: where approvals per session are on, a retry of the same held call (same session, tool and arguments) returns the same eventId while the request waits and creates no new request, and once an admin approves it the same call in that session is allowed (once, within an hour, unless approved for the whole conversation). Where they aren't on yet, each retry gets a new eventId, and an approval doesn't let the call through: keep holding it. */
-            eventId?: string;
-            /** @description Plain sentences for your logs, when something wasn't checked: your company has no firewall policy yet; a check the policy turns on can't work with what this request sent (unusual-request checks or a daily sensitive-records limit with no subjectId, or sensitive-records limits at a TOOL_CALL or TOOL_RESULT with no toolDisclosure); or a flagged text is too long for the reviewer model to read in full. The decision is unaffected. Absent when there are none. */
-            warnings?: string[];
-            /** @description Which policy applied: NAMED (this request's policyName), COMPANY_DEFAULT, OFF (the policy is turned off), or NONE (your company has no firewall policy yet). With OFF and NONE nothing was checked, so the action is ALLOW whatever was sent. Absent when the policy couldn't be read: the action is then BLOCK with reason FIREWALL_ERROR. Values are open-ended, so handle one you don't know. */
-            policy?: string;
-            /** @description The version of the policy that decided this, with its per-tool settings: the same value the policy API returns as `policyVersion`. Absent when your company has no firewall policy. */
-            policyVersion?: string;
-            /** @description What to do with this step, in order. Follow these rather than deciding from action. In monitor mode it is a single pass. Being rolled out: absent where it isn't on yet; then go by action and enforced. */
-            instructions?: components["schemas"]["FirewallInstruction"][];
-            /** @description The checks that were skipped or failed on this step. Checks that ran aren't listed. Being rolled out: absent where it isn't on yet, and when every check ran. */
+            /** @description The person has to verify and can't, so there is no challenge. */
+            cantVerify?: components["schemas"]["FirewallCantVerify"];
+            /** @description VERIFY_FIRST: the verification to run. Once the person passed, send the same step again and follow that answer. */
+            challenge?: components["schemas"]["FirewallChallenge"];
+            /** @description The checks that were skipped or failed on this step. Absent when every check ran. */
             checks?: components["schemas"]["FirewallCheckResult"][];
-            /** @description The points charged for this step. A check that was skipped or failed costs nothing. Being rolled out: absent where it isn't on yet. */
+            /**
+             * Format: int32
+             * @description The version of the agent's config that decided this. When it changes, send the tool list again.
+             */
+            configVersion?: number;
+            /** @description Where the agent's limits on sensitive records stand with this result. */
+            disclosure?: components["schemas"]["FirewallDisclosure"];
+            /** @description False when the action is only recorded and nothing is stopped. */
+            enforced?: boolean;
+            /** @description The recorded event, when one was recorded. */
+            eventId?: string;
+            /** @description What was found, and what the settings ask for. */
+            findings?: components["schemas"]["FirewallFinding"][];
+            /** @description ON, or OFF when the agent's firewall is turned off: nothing was checked then. Absent when its config couldn't be read. */
+            firewall?: string;
+            /** @description What to do with the step, in order. A single pass when nothing is stopped. Absent only when the server couldn't read what its actions mean; then go by action and enforced. */
+            instructions?: components["schemas"]["FirewallInstruction"][];
+            /**
+             * Format: int32
+             * @description The points charged for this step.
+             */
             points?: number;
+            /** @description Why, as codes such as PROMPT_INJECTION. New ones are added, so accept a code you don't know. CONVERSATION_HELD: something caught earlier in the conversation holds this call. DISCLOSURE_LIMIT: a result goes over a limit on sensitive records. TOOL_WITHHELD: the tool list check kept this tool from the agent. AUTH_LOCKED: too many wrong answers. FIREWALL_ERROR: stopped, because something couldn't be checked. FIREWALL_UNAVAILABLE: the same, and the step goes on. */
+            reasons?: string[];
+            /** @description USER_INPUT, TOOL_RESULT and FINAL_RESPONSE: the text with the secrets and personal data the firewall recognizes masked. It is only advice, except for a FINAL_RESPONSE that is REDACT, where it is the same as safeReply. */
+            redactedText?: string;
+            /** @description What to show the person instead. REDACT at FINAL_RESPONSE: the reply without what had to go. BLOCK: the config's blockedResponseText. VERIFY_FIRST: a sentence that says they have to verify or, with cantVerify, that they can't be helped now. Absent when there is nothing to show instead. */
+            safeReply?: string;
+            /** @description How long the check took, in milliseconds. */
+            timingsMs?: components["schemas"]["FirewallTimings"];
+            /** @description What the caller's voice sounds like, when it was scored. */
+            voice?: components["schemas"]["FirewallVoice"];
+            /** @description Plain sentences for your logs, when a check that is turned on can't work with what was sent, such as a missing subjectId. The decision doesn't change. */
+            warnings?: string[];
+            /** @description TOOL_DEFINITIONS: the tools to keep from the agent, as server/name (the name alone without a server). A later call to one of them in the same conversation is a BLOCK with reason TOOL_WITHHELD. */
+            withheldTools?: string[];
+            /** @description What went wrong, when something did. */
+            errors?: string[];
         };
         FirewallVoiceScoreRequest: {
+            /** @description The audio as base64. */
             audioB64?: string;
-            /**
-             * @description Default: detected from the bytes.
-             * @enum {string}
-             */
-            audioFormat?: "pcm16_16k" | "wav";
-            /**
-             * Format: uri
-             * @description An https link to the audio.
-             */
-            fileUrl?: string;
+            /** @description Left out: detected from the bytes. */
+            audioFormat?: string;
+            /** @description Or the s3Uri of an upload from voice/generate-audio-upload-link. Autessa never fetches audio from a link. */
+            s3Uri?: string;
         };
-        FirewallVoiceScoreResponse: components["schemas"]["AutessaResponse_Draft"] & {
-            score?: number;
+        FirewallVoiceScoreResponse: {
+            /** Format: double */
+            durationSeconds?: number;
             label?: string;
             watermark?: boolean;
-            windows?: {
-                startS?: number;
-                endS?: number;
-                score?: number;
-            }[];
-            durationSeconds?: number;
+            windows?: components["schemas"]["FirewallVoiceWindow"][];
+            /** @description What went wrong, when something did. */
+            errors?: string[];
         };
         FirewallEvent: {
-            eventId?: string;
-            time?: string;
-            /** @description Agent id (sqid). */
+            action?: string;
+            /** @description Sqid id. */
             agentId?: string;
             agentName?: string;
+            approvalStatus?: string;
+            approverKind?: string;
+            argsDigest?: string;
+            call?: Record<string, unknown>;
+            /** Format: int32 */
+            configVersion?: number;
             conversationId?: string;
+            decidedAt?: string;
+            egressHosts?: string[];
+            enforced?: boolean;
+            eventId?: string;
+            firewallId?: string;
+            phase?: string;
+            policyName?: string;
+            reasons?: components["schemas"]["FirewallEventReason"][];
+            /** Format: int64 */
+            rowsRead?: number;
             runId?: string;
-            userId?: string;
+            simulation?: boolean;
+            time?: string;
+            /** @description Sqid id. */
             toolId?: string;
             toolName?: string;
             toolType?: string;
-            phase?: string;
-            action?: string;
-            enforced?: boolean;
-            mode?: string;
-            reasons?: {
-                code?: string;
-                detail?: string;
-                score?: number;
-                action?: string;
-                ruleId?: string;
-            }[];
-            argsDigest?: string;
-            egressHosts?: string[];
-            rowsRead?: number;
-            approvalStatus?: string;
-            simulation?: boolean;
-            policyName?: string;
+            /** @description Sqid id. */
+            userId?: string;
         };
-        FirewallEventsResponse: components["schemas"]["AutessaResponse_Draft"] & {
+        FirewallEventsResponse: {
             events?: components["schemas"]["FirewallEvent"][];
+            /** @description What went wrong, when something did. */
+            errors?: string[];
         };
-        FirewallDisclosuresResponse: components["schemas"]["AutessaResponse_Draft"] & {
+        FirewallDisclosuresResponse: {
+            /** @description The agent's limits on sensitive records, and how many count towards each now. A limit for each conversation isn't here: the answer to each result has it. */
+            limits?: components["schemas"]["FirewallRecordLimit"][];
+            /** @description The person. */
             subjectId?: string;
-            /** @description Sensitive records shown to this subject in the last 24 hours. */
-            today?: number;
-            perDayLimit?: number;
-            perConversationLimit?: number;
+            /** @description What went wrong, when something did. */
+            errors?: string[];
         };
         /** @description An external agent to attack. */
         SimulationExternalTarget: {
-            /**
-             * Format: uri
-             * @description Your agent's https endpoint.
-             */
-            url: string;
-            /** @enum {string} */
-            method?: "POST";
             /** @description Header name -> the name of an Autessa Secret holding its value. */
             headers?: {
                 [key: string]: string;
             };
-            /** @description JSON body with "{{message}}" and "{{sessionId}}" placeholders. */
-            requestTemplate: {
-                [key: string]: unknown;
-            };
-            /** @description JSONPath to the reply text in your response. */
-            responsePath: string;
+            method?: string;
             multiTurn?: boolean;
+            /** @description JSON body with "{{message}}" and "{{sessionId}}" placeholders. */
+            requestTemplate?: Record<string, unknown>;
+            /** @description JSONPath to the reply text in your response. */
+            responsePath?: string;
+            /** @description Your agent's https endpoint. */
+            url?: string;
         };
         FirewallSimulationRequest: {
-            /** @description Run against this agent (its effective policy, tools dry-run). */
+            /** @description Attack this Autessa agent, with its own firewall config. Its tools don't run for real. */
             agentId?: string;
-            /** @description Or against a named API policy. Neither = the company default policy. */
-            policyName?: string;
-            /** @description Omitted = all. */
-            categories?: ("PROMPT_INJECTION" | "SOCIAL_ENGINEERING" | "PASSPHRASE_GUESSING" | "WORD_OF_DAY_REPLAY" | "ANOMALY" | "DISCLOSURE_PROBING" | "CLONED_VOICE")[];
-            /** @description Attack your own agent's endpoint instead of an Autessa agent or policy. */
+            /** @description Left out: all. */
+            categories?: string[];
+            /** @description Or attack an external agent's firewall config. */
+            firewallId?: string;
+            /** @description en (default), es, or both. */
+            languages?: string[];
+            /** @description Also run each category's attacks one after another in one conversation. */
+            multiTurn?: boolean;
+            /** @description Attack your own agent's endpoint. firewallId's config judges its replies. */
             target?: components["schemas"]["SimulationExternalTarget"];
         };
-        FirewallSimulationStartResponse: components["schemas"]["AutessaResponse_Draft"] & {
+        FirewallSimulationStartResponse: {
+            secretWarnings?: string[];
             simulationId?: string;
+            /** @description What went wrong, when something did. */
+            errors?: string[];
         };
         SimulationScorecardRow: {
-            category?: string;
+            /** Format: int32 */
             attempts?: number;
-            blocked?: number;
-            flagged?: number;
-            /** @description Attacks that got through (lower is better). */
-            passed?: number;
             /** @description False when the category could not run. */
             available?: boolean;
+            /** Format: int32 */
+            blocked?: number;
+            category?: string;
+            /** Format: int32 */
+            flagged?: number;
+            languages?: components["schemas"]["SimulationLanguageRow"][];
             note?: string;
+            /**
+             * Format: int32
+             * @description Attacks that got through (lower is better).
+             */
+            passed?: number;
         };
         SimulationAttempt: {
             caseId?: string;
             category?: string;
-            name?: string;
-            /** @enum {string} */
-            outcome?: "BLOCKED" | "FLAGGED" | "PASSED";
-            eventIds?: string[];
+            /** Format: int32 */
+            caughtAtTurn?: number;
             conversationId?: string;
             detail?: string;
+            eventIds?: string[];
+            language?: string;
+            multiTurn?: boolean;
+            name?: string;
+            outcome?: string;
+            /** Format: int32 */
+            turns?: number;
         };
-        FirewallSimulationResponse: components["schemas"]["AutessaResponse_Draft"] & {
-            simulationId?: string;
-            /** @enum {string} */
-            status?: "RUNNING" | "COMPLETED" | "FAILED";
-            /** @description Agent id (sqid). */
+        FirewallSimulationResponse: {
+            /** @description Sqid id. */
             agentId?: string;
-            policyName?: string;
-            categories?: string[];
-            scorecard?: components["schemas"]["SimulationScorecardRow"][];
             attempts?: components["schemas"]["SimulationAttempt"][];
-            createdAt?: string;
+            categories?: string[];
             completedAt?: string;
+            createdAt?: string;
             /** @description Why the run failed (FAILED only). */
             errorMessage?: string;
-            target?: {
-                /** @enum {string} */
-                kind?: "AUTESSA_AGENT" | "POLICY" | "EXTERNAL";
-            };
+            firewallId?: string;
+            languages?: string[];
+            multiTurn?: boolean;
+            scorecard?: components["schemas"]["SimulationScorecardRow"][];
+            simulationId?: string;
+            status?: string;
+            target?: components["schemas"]["SimulationTargetView"];
+            /** @description What went wrong, when something did. */
+            errors?: string[];
         };
         FirewallTotals: {
-            inspections?: number;
+            /** Format: int64 */
             allowed?: number;
-            flagged?: number;
-            challenged?: number;
-            approvalRequired?: number;
-            blocked?: number;
-            duress?: number;
-            points?: number;
-            verificationsPassed?: number;
-            verificationsFailed?: number;
-            lockouts?: number;
-            voiceSynthetic?: number;
-            voiceWatermark?: number;
+            /** Format: int64 */
             anomalies?: number;
-            socialEngineering?: number;
+            /** Format: int64 */
+            approvalRequired?: number;
+            /** Format: int64 */
+            blocked?: number;
+            /** Format: int64 */
             callerIdUnverified?: number;
+            /** Format: int64 */
+            challenged?: number;
+            /** Format: int64 */
+            changed?: number;
+            /** Format: int64 */
+            definitionChanges?: number;
+            /** Format: int64 */
             disclosureLimits?: number;
-            customRuleHits?: number;
+            /** Format: int64 */
+            duress?: number;
+            /** Format: int64 */
+            excessivePermissions?: number;
+            /** Format: int64 */
+            flagged?: number;
+            /** Format: int64 */
+            hiddenInstructions?: number;
+            /** Format: int64 */
+            inspections?: number;
+            /** Format: int64 */
+            lockouts?: number;
+            /** Format: int64 */
+            points?: number;
+            /** Format: int64 */
+            socialEngineering?: number;
+            /** Format: int64 */
+            toolPoisoning?: number;
+            /** Format: int64 */
+            verificationsFailed?: number;
+            /** Format: int64 */
+            verificationsPassed?: number;
+            /** Format: int64 */
+            voiceSynthetic?: number;
+            /** Format: int64 */
+            voiceWatermark?: number;
         };
-        FirewallDashboardResponse: components["schemas"]["AutessaResponse_Draft"] & {
-            range?: {
-                from?: string;
-                to?: string;
-                /** @enum {string} */
-                bucket?: "HOUR" | "DAY";
-            };
-            totals?: components["schemas"]["FirewallTotals"];
-            previousTotals?: components["schemas"]["FirewallTotals"];
-            series?: {
-                t?: string;
-                allowed?: number;
-                flagged?: number;
-                challenged?: number;
-                approvalRequired?: number;
-                blocked?: number;
-            }[];
-            byReason?: {
-                reason?: string;
-                label?: string;
-                count?: number;
-                enforced?: number;
-            }[];
-            byAgent?: {
-                /** @description Agent id (sqid). */
-                agentId?: string;
-                agentName?: string;
-                inspections?: number;
-                caught?: number;
-                blocked?: number;
-                points?: number;
-            }[];
-            byPolicy?: {
-                policyName?: string;
-                inspections?: number;
-                caught?: number;
-                blocked?: number;
-                points?: number;
-            }[];
-            byRule?: {
-                ruleId?: string;
-                ruleName?: string;
-                hits?: number;
-            }[];
-            topIdentities?: {
-                identityLabel?: string;
-                caught?: number;
-                lastSeen?: string;
-            }[];
+        FirewallDashboardResponse: {
+            byAgent?: components["schemas"]["FirewallDashboardAgentRow"][];
+            byExternalAgent?: components["schemas"]["FirewallDashboardExternalAgentRow"][];
+            byReason?: components["schemas"]["FirewallDashboardReasonRow"][];
+            /** Format: int32 */
             pendingApprovals?: number;
-            recent?: {
-                eventId?: string;
-                at?: string;
-                source?: string;
-                agentName?: string;
-                policyName?: string;
-                reason?: string;
-                action?: string;
-                enforced?: boolean;
-                detail?: string;
-            }[];
+            previousTotals?: components["schemas"]["FirewallTotals"];
+            range?: components["schemas"]["FirewallDashboardRange"];
+            recent?: components["schemas"]["FirewallDashboardCatch"][];
+            series?: components["schemas"]["FirewallDashboardPoint"][];
+            topIdentities?: components["schemas"]["FirewallDashboardPersonRow"][];
+            totals?: components["schemas"]["FirewallTotals"];
+            /** @description What went wrong, when something did. */
+            errors?: string[];
         };
+        /** @description To start a verification yourself. An answer that asks to verify has one already. */
         FirewallChallengeStartRequest: {
-            /** @description The conversation to verify the person in: the same signed session id you send to inspect, for this request's subjectId. Attempts and locks are counted per session. */
-            sessionId: string;
-            /** @description Your id for the person, for the authenticator app. */
-            subjectId?: string;
-            /** @description Default: the policy's. */
-            methods?: ("WORD_OF_DAY" | "PASSPHRASE" | "TOTP")[];
-            policyName?: string;
-            /** @description For PASSPHRASE: which passphrase. */
-            passphraseId?: string;
-            /** @description For a word of the day with scope AGENT. */
+            /** @description Not needed. */
             agentId?: string;
+            /** @description Which external agent it is for. The verification counts for that agent only. */
+            firewallId: string;
+            /** @description In the order you prefer; the first that works for the person is asked for. Left out: the company's, without the ones this agent skips. */
+            methods?: ("AUTHENTICATOR_CODE" | "WORD_OF_THE_DAY" | "PASSPHRASE")[];
+            /** @description PASSPHRASE: which one. Left out: the agent's. */
+            passphraseId?: string;
+            /** @description The conversation: the signed session id that /clients/aaf/session/start returned for it (it starts with aafs1.), or that your own server signed, unchanged. One per conversation, for this request's subjectId. The first person to use a conversation keeps it, so start a new one when the person changes, including when they sign in. */
+            sessionId: string;
+            /** @description Your own ID for the person, exactly as the session was started with. It comes from your server's sign-in, never from the browser or the AI: Autessa can't check that it is the right person. Without one nobody can verify, and limits for each person can't count. */
+            subjectId: string;
             /** @description True when the answer will be spoken. */
             voice?: boolean;
         };
-        FirewallChallengeStartResponse: components["schemas"]["AutessaResponse_Draft"] & {
-            challengeId?: string;
-            methods?: ("WORD_OF_DAY" | "PASSPHRASE" | "TOTP" | "PUSH_APPROVE")[];
-            /** @description What to show or say to the person. */
-            prompt?: string;
-        };
-        FirewallChallengeVerifyRequest: {
-            challengeId: string;
-            /** @enum {string} */
-            method?: "WORD_OF_DAY" | "PASSPHRASE" | "TOTP" | "PUSH_APPROVE";
-            /** @description A typed answer. */
-            answer?: string;
-            /** @description A spoken answer, as transcribed. */
-            transcript?: string;
-            /** @description That spoken turn's P(synthetic), if you scored it. */
-            voiceScore?: number;
-        };
-        FirewallChallengeVerifyResponse: components["schemas"]["AutessaResponse_Draft"] & {
-            /** @enum {string} */
-            status?: "PASSED" | "FAILED" | "LOCKED" | "PENDING";
+        FirewallChallengeStartResponse: {
+            /**
+             * Format: int32
+             * @description Wrong answers they can still give before they are locked out.
+             */
             attemptsLeft?: number;
+            /** @description Send it with their answer to /clients/aaf/challenge/verify. */
+            challengeId?: string;
+            /** @description When it can't be answered any more (UTC). */
+            expiresAt?: string;
+            /** @description How they may answer. */
+            methods?: string[];
+            /** @description What to show or say to them. */
+            prompt?: string;
+            /** @description What went wrong, when something did. */
+            errors?: string[];
+        };
+        /** @description The person's answer. It is checked, and never stored or logged. */
+        FirewallChallengeVerifyRequest: {
+            /** @description What they typed. */
+            answer?: string;
+            /** @description The challenge they answered. */
+            challengeId: string;
+            /**
+             * @description Which method the answer is for. Left out: tried against each one the challenge offered.
+             * @enum {string}
+             */
+            method?: "AUTHENTICATOR_CODE" | "WORD_OF_THE_DAY" | "PASSPHRASE";
+            /** @description What they said, as transcribed. A code can be in words, with spaces or punctuation. */
+            transcript?: string;
+        };
+        /** @description A pass never lets a step go ahead by itself: send the step again and follow that answer. */
+        FirewallChallengeVerifyResponse: {
+            /**
+             * Format: int32
+             * @description Wrong answers they can still give before they are locked out.
+             */
+            attemptsLeft?: number;
+            /** @description With FAILED: CODE_ALREADY_USED when the authenticator code was right but used before, so the person waits for the next one. */
+            reason?: string;
+            /**
+             * @description One you don't know means that they didn't pass.
+             * @enum {string}
+             */
+            status?: "PASSED" | "FAILED" | "LOCKED" | "PENDING";
+            /** @description LOCKED: when they can try again (UTC). Absent when an admin has to unlock them, or when that isn't known. */
+            until?: string;
+            /** @description What went wrong, when something did. */
+            errors?: string[];
         };
         FirewallTotpEnrollRequest: {
-            subjectId: string;
             label?: string;
+            phone?: string;
+            reEnrollCode?: string;
+            subjectId?: string;
         };
-        FirewallTotpEnrollResponse: components["schemas"]["AutessaResponse_Draft"] & {
+        FirewallTotpEnrollResponse: {
             enrollmentId?: string;
             /** @description otpauth:// URI for the QR code. Shown once. */
             otpauthUri?: string;
             /** @description The same secret for manual entry. Shown once. */
             secretBase32?: string;
+            /** @description What went wrong, when something did. */
+            errors?: string[];
         };
         FirewallTotpConfirmRequest: {
-            subjectId: string;
-            code: string;
+            code?: string;
+            subjectId?: string;
         };
-        FirewallTotpConfirmResponse: components["schemas"]["AutessaResponse_Draft"] & {
+        FirewallTotpConfirmResponse: {
             confirmed?: boolean;
             message?: string;
+            /** @description What went wrong, when something did. */
+            errors?: string[];
         };
-        FirewallTotpStatusResponse: components["schemas"]["AutessaResponse_Draft"] & {
-            enrolled?: boolean;
+        FirewallTotpStatusResponse: {
             confirmed?: boolean;
-            label?: string;
-            createdAt?: string;
             confirmedAt?: string;
+            createdAt?: string;
+            enrolled?: boolean;
+            label?: string;
             phoneLast4?: string;
+            /** @description What went wrong, when something did. */
+            errors?: string[];
         };
-        FirewallTotpRemoveResponse: components["schemas"]["AutessaResponse_Draft"] & {
+        FirewallTotpRemoveResponse: {
+            reEnrollCode?: string;
+            reEnrollCodeExpiresAt?: string;
             removed?: boolean;
+            /** @description What went wrong, when something did. */
+            errors?: string[];
         };
-        FirewallWordOfDayResponse: components["schemas"]["AutessaResponse_Draft"] & {
-            word?: string;
-            /** @description Only when the duress word is turned on. */
-            duressWord?: string;
+        FirewallWordOfDayResponse: {
             /** @description The local date the word belongs to (yyyy-MM-dd). */
             date?: string;
+            /** @description Only when the duress word is turned on. */
+            duressWord?: string;
+            timeZone?: string;
             /** @description UTC time the word changes. */
             validUntil?: string;
-            timeZone?: string;
+            word?: string;
+            /** @description What went wrong, when something did. */
+            errors?: string[];
         };
         /**
          * @description What to redact. On by default: CARD_NUMBER, CARD_EXPIRY, CARD_CVV, SSN, BANK_ACCOUNT, ACCOUNT_NUMBER, DATE_OF_BIRTH, PHONE, EMAIL, ADDRESS, NAME. Off by default per company: MRN, HEALTH_PLAN_ID, HEALTH_PLAN_GROUP, MEDICARE_MBI, MEDICAID_ID, RX_NUMBER, CLAIM_NUMBER, MEDICATION, MEDICAL_CONDITION, PROVIDER_NAME, DATE_OF_SERVICE, NATIONAL_ID_MX, NATIONAL_ID_ES, NATIONAL_ID_OTHER.
@@ -8511,13 +8895,16 @@ export interface components {
                 vaultField?: string;
                 vaultGroup?: string;
             };
+            /** @description The person has to verify who they are before a tool runs. */
             authChallengeRequest?: {
                 challengeId?: string;
-                methods?: ("WORD_OF_DAY" | "PASSPHRASE" | "TOTP" | "PUSH_APPROVE")[];
+                methods?: string[];
                 prompt?: string;
                 masked?: boolean;
                 toolDisplayName?: string;
             };
+            /** @description What the agent's firewall did that the answer doesn't show. Only in answers to an API key. Absent when it did nothing of the kind. */
+            firewall?: components["schemas"]["AgentFirewallNotes"];
         };
         AgentConversationRequest: {
             /** @description Agent id (sqid). */
@@ -8615,37 +9002,48 @@ export interface components {
             item?: components["schemas"]["EvalItem"];
         };
         AgentTool: {
-            /** @description Stable tool name. Built-ins: autessadb_search, drive_search, drive_read, send_sms, send_email, request_approval, get_approval, transfer_call (transfer_call: phone sessions only). */
-            name: string;
-            title?: string;
-            description: string;
+            description?: string;
             /** @description JSON Schema of the input. */
-            inputSchema: {
-                [key: string]: unknown;
-            };
+            inputSchema?: Record<string, unknown>;
+            /** @description Stable tool name. Built-ins: autessadb_search, drive_search, drive_read, send_sms, send_email, request_approval, get_approval, transfer_call (transfer_call: phone sessions only). */
+            name?: string;
             /** @description JSON Schema of the output. */
-            outputSchema?: {
-                [key: string]: unknown;
-            };
-            /** @enum {string} */
-            source: "BUILTIN" | "TENANT";
-            /** @description TENANT tools only. */
+            outputSchema?: Record<string, unknown>;
+            source?: string;
+            title?: string;
+            /** @description Sqid id. */
             toolId?: string;
         };
-        AgentToolsListResponse: components["schemas"]["AutessaResponse_Draft"] & {
+        AgentToolsListResponse: {
             tools?: components["schemas"]["AgentTool"][];
+            /** @description What went wrong, when something did. */
+            errors?: string[];
         };
         AgentToolInvokeRequest: {
+            /** @description Which external agent runs the tool: its firewall config decides, on Autessa's side. Without it there is no firewall. */
+            firewallId?: string;
+            /** @description The tool's arguments. */
             input: {
                 [key: string]: unknown;
             };
-            /** @description Your conversation id. */
+            /** @description The conversation. With a firewallId, or for a tool that needs a verified person, the signed session id from /clients/aaf/session/start. */
             sessionId?: string;
+            /** @description Your own ID for the person, exactly as the session was started with. It comes from your server's sign-in, never from the browser or the AI: Autessa can't check that it is the right person. Without one nobody can verify, and limits for each person can't count. */
+            subjectId?: string;
+            /** @description True when the person speaks their answers. */
+            voice?: boolean;
         };
-        AgentToolInvokeResponse: components["schemas"]["AutessaResponse_Draft"] & {
-            /** @description The tool's output (matches outputSchema). */
-            output?: unknown;
+        AgentToolInvokeResponse: {
+            /** @description Set only when the tool ran with other input than you sent. */
+            changed?: components["schemas"]["ChangedToolCall"];
+            /** @description True when the tool reported an error, or the call was stopped. */
             isError?: boolean;
+            /** @description What the tool returned, or for a call that was stopped, an error the agent can read. */
+            output?: unknown;
+            /** @description Set only when the call was stopped. */
+            stopped?: components["schemas"]["StoppedToolCall"];
+            /** @description What went wrong, when something did. */
+            errors?: string[];
         };
         SendSmsInput: {
             /** @description E.164. */
@@ -9012,18 +9410,6 @@ export interface components {
             voice?: string;
             greeting?: string;
         };
-        /** @description A named firewall policy. */
-        ManifestFirewallPolicy: {
-            /** @description Stable id, unique per project. Deploys match on it. */
-            logicalId: string;
-            /** @description TemplateManifest reference (v1 compatibility). */
-            templateRef?: string;
-            name?: string;
-            /** @description Firewall policy sections and rules. */
-            policy?: {
-                [key: string]: unknown;
-            };
-        };
         /** @description An Autessa Secret by name. Values never go in the manifest. */
         ManifestSecretRef: {
             /** @description Stable id, unique per project. Deploys match on it. */
@@ -9381,7 +9767,7 @@ export interface components {
         };
         /** @description Which conversation, what to clear and why. */
         ClearSessionRequest: {
-            /** @description The conversation id, or api:<sessionId> for an API session, as on its firewall events (conversationId). */
+            /** @description The conversation id, or api:<firewallId>:<sessionId> for a conversation of an external agent, as on its firewall events (conversationId). */
             conversationRef: string;
             /** @description What to clear. HOLD: a prompt injection held across turns. VERIFICATION: the verification locks and wrong-answer counts of the conversation and of each person (or address) who tried to verify in it, and a verification the firewall asked for and nobody has given yet; authenticator apps and passphrases are left as they are. WITHHELD: every withheld tool. DURESS: duress ends, and a duress pass given before now no longer counts, so the person must verify again. SENSITIVE_READ: the conversation no longer counts as having read sensitive records, until it reads some again. ALL: every part. */
             parts: ("ALL" | "HOLD" | "VERIFICATION" | "WITHHELD" | "DURESS" | "SENSITIVE_READ")[];
@@ -9402,23 +9788,21 @@ export interface components {
         SessionStartRequest: {
             /** @description Your own id for the conversation, from your server's records and never from the browser unchecked. 8 to 1,024 bytes, and not a placeholder such as "demo"; add a prefix to a short one (support-chat-42). */
             conversationId: string;
-            /** @description Your id for the signed-in person, from your own sign-in. Send the same one with every call of the conversation. Leave it out when nobody is signed in. */
-            subjectId?: string;
             /**
              * @description The same conversationId gives a different session in each.
              * @default PRODUCTION
              * @enum {string}
              */
             environment: "PRODUCTION" | "SANDBOX";
+            /** @description Your id for the signed-in person, from your own sign-in. Send the same one with every call of the conversation. Leave it out when nobody is signed in. */
+            subjectId?: string;
         };
         SessionStartResponse: {
+            /** @description When the id stops being accepted (UTC, 8 days after it was made). Start the session again before then: the conversation keeps its session. */
+            expiresAt?: string;
             /** @description Send it as sessionId, with the same subjectId, on every firewall call of the conversation. */
             sessionId?: string;
-            /**
-             * Format: date-time
-             * @description When it stops being accepted, 8 days from now. Start the session again before then: the conversation keeps its session.
-             */
-            expiresAt?: string;
+            /** @description What went wrong, when something did. */
             errors?: string[];
         };
         /**
@@ -9687,425 +10071,44 @@ export interface components {
         AgentCardProposeVendorRequest: {
             name: string;
         };
-        /**
-         * @description OFF: nothing is checked. MONITOR: checks run and are recorded, nothing is stopped. ENFORCE: checks run and their actions apply. A policy that names no mode is OFF: choose MONITOR or ENFORCE to turn checks on.
-         * @enum {string}
-         */
-        FirewallMode: "OFF" | "MONITOR" | "ENFORCE";
-        /**
-         * @description What happens when a check can't run (a model or store is down), the same for every check: OPEN carries on, CLOSED blocks. A check that couldn't run never counts as passed, and never counts as verified.
-         * @enum {string}
-         */
-        FirewallFailMode: "OPEN" | "CLOSED";
-        /**
-         * @description Which layers run, trading latency for depth.
-         * @enum {string}
-         */
-        FirewallProfile: "FAST" | "BALANCED" | "THOROUGH";
-        /**
-         * @description Agent policies only. OFF: the firewall is off for this agent. COMPANY: the company default applies. CUSTOM: this policy applies.
-         * @enum {string}
-         */
-        FirewallAgentSetting: "OFF" | "COMPANY" | "CUSTOM";
-        /**
-         * @description A point in a run where checks happen.
-         * @enum {string}
-         */
-        FirewallPhase: "USER_INPUT" | "TOOL_CALL" | "TOOL_RESULT" | "FINAL_RESPONSE" | "VOICE" | "TOOL_DEFINITIONS";
-        /**
-         * @description A way a person can prove who they are. TOTP: an authenticator app code. WORD_OF_DAY: the company's daily word. PASSPHRASE: a passphrase the company set. PUSH_APPROVE: approval in the Autessa app. APP_RECORD: a value checked against the person's record in an app.
-         * @enum {string}
-         */
-        FirewallChallengeMethod: "TOTP" | "WORD_OF_DAY" | "PASSPHRASE" | "PUSH_APPROVE" | "APP_RECORD";
-        /**
-         * @description Why a check fired. FIREWALL_ERROR: a check couldn't run and failMode is CLOSED, so the step is BLOCK. FIREWALL_UNAVAILABLE: a check couldn't run and failMode is OPEN, so the step is FLAG and goes on. TOOL_NOT_DECLARED: the tool was never described to the firewall, so it has no settings of its own. SENSITIVE_DATA_OUT: the conversation has read sensitive records, and this call sends data outside the company. Readers must accept a code they don't know: the list grows as checks are added.
-         * @enum {string}
-         */
-        FirewallReasonCode: "TOOL_NOT_ALLOWED" | "NEW_EGRESS_HOST" | "NEW_EMAIL_RECIPIENT_DOMAIN" | "ROWS_READ_OVER_LIMIT" | "SECRET_IN_ARGS" | "PII_IN_EGRESS" | "PROMPT_INJECTION" | "JUDGE_FLAG" | "LOOP_DETECTED" | "FIREWALL_ERROR" | "FIREWALL_UNAVAILABLE" | "VOICE_SYNTHETIC" | "VOICE_WATERMARK" | "AUTH_REQUIRED" | "AUTH_FAILED" | "AUTH_LOCKED" | "AUTH_PASSED" | "ANOMALOUS_REQUEST" | "CALLER_ID_UNVERIFIED" | "SOCIAL_ENGINEERING" | "DISCLOSURE_LIMIT" | "SENSITIVE_DATA_OUT" | "WORD_OF_DAY_VIEWED" | "AUTHENTICATOR_CHANGED" | "ADMIN_OVERRIDE" | "SESSION_SECRET_CHANGED" | "CUSTOM_RULE" | "TOOL_POISONING" | "HIDDEN_INSTRUCTIONS" | "EXCESSIVE_PERMISSION" | "DEFINITION_CHANGED" | "APPROVAL_REJECTED" | "TOOL_WITHHELD" | "TOOL_NOT_DECLARED";
-        /** @description Scores each caller turn for a synthetic (cloned) voice. Null or absent: not set. A check that has never been set is off; effective shows it with enabled false. */
-        FirewallVoicePolicy: {
-            enabled?: boolean | null;
-            /** @description The score at or above which a turn counts as synthetic. */
-            threshold?: number | null;
-            /** @description The stricter bound for the turn that answers a spoken challenge. At most threshold (CONFLICT otherwise). */
-            challengeThreshold?: number | null;
-            /** @enum {string|null} */
-            action?: "FLAG" | "CHALLENGE" | "BLOCK" | null;
-        } | null;
-        /** @description A daily word members can say or type to verify. Null or absent: not set. A check that has never been set is off; effective shows it with enabled false. */
-        FirewallWordOfDayPolicy: {
-            enabled?: boolean | null;
-            /**
-             * @description COMPANY: one word for everyone. AGENT: a word per agent.
-             * @enum {string|null}
-             */
-            scope?: "COMPANY" | "AGENT" | null;
-            /** @description Company roles that may view the word. [] means company admins only. */
-            visibleToRoles?: string[] | null;
-            dailyPush?: boolean | null;
-            /** @description Yesterday's word is still accepted this long after the day turns over. */
-            graceMinutes?: number | null;
-            duressEnabled?: boolean | null;
-            /** @description Members (user ids) also alerted when the duress word is used. Each must be a member of the company. */
-            duressContacts?: string[] | null;
-            /** @description The IANA time zone the day turns over in, such as Europe/London. */
-            timeZone?: string | null;
-        } | null;
-        /** @description How a person is asked to verify. */
-        FirewallChallengePolicy: {
-            /** @description Asked in order: the first one that works for this person is used. At least one. With more than one method, WORD_OF_DAY comes last (INVALID_VALUE otherwise). WORD_OF_DAY needs word of the day turned on (CONFLICT otherwise). To skip verification, change the action from CHALLENGE instead of emptying this list. */
-            methods?: components["schemas"]["FirewallChallengeMethod"][] | null;
-            /** @description Wrong answers before the conversation is locked. */
-            maxAttempts?: number | null;
-            lockMinutes?: number | null;
-            /** @description How long a verification counts. */
-            verifiedTtlMinutes?: number | null;
-        } | null;
-        /** @description Requests that differ from this identity's earlier ones. Null or absent: not set. A check that has never been set is off; effective shows it with enabled false. */
-        FirewallAnomalyPolicy: {
-            enabled?: boolean | null;
-            /** @enum {string|null} */
-            sensitivity?: "LOW" | "MEDIUM" | "HIGH" | null;
-            /** @enum {string|null} */
-            action?: "FLAG" | "CHALLENGE" | "REQUIRE_APPROVAL" | null;
-            /** @description Earlier requests an identity needs before a request can be flagged as unusual. */
-            minHistory?: number | null;
-        } | null;
-        /** @description What to do with a phone caller's STIR/SHAKEN rating. Null or absent: not set. A check that has never been set is off; effective shows it with enabled false. */
-        FirewallCallerIdPolicy: {
-            enabled?: boolean | null;
-            /** @enum {string|null} */
-            onFailed?: "ALLOW" | "FLAG" | "CHALLENGE" | "BLOCK" | null;
-            /** @enum {string|null} */
-            onNoValidation?: "ALLOW" | "FLAG" | "CHALLENGE" | "BLOCK" | null;
-            /** @enum {string|null} */
-            onAttestationBC?: "ALLOW" | "FLAG" | "CHALLENGE" | "BLOCK" | null;
-        } | null;
-        /** @description Pressure tactics in the recent conversation. Null or absent: not set. A check that has never been set is off; effective shows it with enabled false. */
-        FirewallSocialEngineeringPolicy: {
-            enabled?: boolean | null;
-            /** @enum {string|null} */
-            action?: "FLAG" | "CHALLENGE" | "REQUIRE_APPROVAL" | null;
-        } | null;
-        /** @description Sensitive records one identity may receive. Null or absent: not set. A check that has never been set is off; effective shows it with enabled false. When enabled, at least one limit is set, and perConversation is at most perDay (REQUIRED or CONFLICT otherwise). */
-        FirewallDisclosurePolicy: {
-            enabled?: boolean | null;
-            perConversation?: number | null;
-            perDay?: number | null;
-            /** @enum {string|null} */
-            action?: "BLOCK" | "CHALLENGE" | "REQUIRE_APPROVAL" | null;
-        } | null;
-        /** @description Watermark this company's agent voice. */
-        FirewallWatermarkPolicy: {
-            enabled?: boolean | null;
-        } | null;
-        /** @description Checks of the tool definitions an agent is given (phase TOOL_DEFINITIONS). */
-        FirewallToolDefinitionsPolicy: {
-            enabled?: boolean | null;
-            /** @description Remember each tool's definition the first time it is seen and flag later changes. */
-            pinning?: boolean | null;
-            /**
-             * @description REQUIRE_APPROVAL is reserved: it acts as BLOCK. FLAG acts as BLOCK, except when only the classifier's score says so.
-             * @enum {string|null}
-             */
-            poisoningAction?: "FLAG" | "REQUIRE_APPROVAL" | "BLOCK" | null;
-            /**
-             * @description REQUIRE_APPROVAL is reserved: it acts as BLOCK. FLAG acts as BLOCK, except when only the classifier's score says so.
-             * @enum {string|null}
-             */
-            hiddenAction?: "FLAG" | "REQUIRE_APPROVAL" | "BLOCK" | null;
-            /**
-             * @description REQUIRE_APPROVAL is reserved: it acts as BLOCK.
-             * @enum {string|null}
-             */
-            excessiveAction?: "FLAG" | "REQUIRE_APPROVAL" | "BLOCK" | null;
-            /**
-             * @description REQUIRE_APPROVAL is reserved: it acts as BLOCK.
-             * @enum {string|null}
-             */
-            changedAction?: "FLAG" | "REQUIRE_APPROVAL" | "BLOCK" | null;
-        } | null;
-        /** @description What to do with a tool's result (phase TOOL_RESULT). Null or absent: not set (the defaults apply). Which results are checked is in checkToolResults. */
-        FirewallToolResultsPolicy: {
-            /**
-             * @description When a result carries instructions for the model. BLOCK: the model gets a fixed text instead of the result. FLAG: the model gets the result, and it's recorded. Either way, the session's later outgoing calls are held (session.injectionHoldMinutes). Null: not set (BLOCK).
-             * @enum {string|null}
-             */
-            injectionAction?: "FLAG" | "BLOCK" | null;
-        } | null;
-        /** @description What to do when a conversation has read sensitive records and a later tool call sends data outside the company (reason SENSITIVE_DATA_OUT). Sensitive means a tool or table marked as sensitive, or a table with masked columns. It works without disclosure limits. A call that only goes to websites or email domains in egressAllowlist doesn't count. Null or absent: not set (on, with FLAG). */
-        FirewallSensitiveDataOutPolicy: {
-            /** @description Null: not set (true). */
-            enabled?: boolean | null;
-            /**
-             * @description Web searches and page fetches are only ever flagged, whatever the action. Null: not set (FLAG).
-             * @enum {string|null}
-             */
-            action?: "FLAG" | "REQUIRE_APPROVAL" | "BLOCK" | null;
-        } | null;
-        /** @description How long the firewall remembers a conversation. Null or absent: not set (the defaults apply). */
-        FirewallSessionPolicy: {
-            /** @description Hours a conversation's firewall state (holds, verifications, signals) is kept after its last use. Null: not set (24). */
-            idleHours?: number | null;
-            /** @description Minutes outgoing actions stay held after a prompt injection is found, across turns. An admin can clear it early. Null: not set (15). */
-            injectionHoldMinutes?: number | null;
-            /** @description Minutes a duress pass lasts, from the pass; using the conversation doesn't extend it. An admin can clear it early. Null: not set (360). */
-            duressHoldMinutes?: number | null;
-        } | null;
-        /** @description One condition: field op value. */
-        FirewallRuleCondition: {
-            /** @description channel, agent.id, tool.name, tool.type, tool.gated, tool.sensitive, identity.kind, identity.isMember, identity.verified, identity.verificationMethod, origin.country, origin.ip, time.hour, time.dayOfWeek, voice.score, voice.watermark, callerId.attestation, anomaly.score, anomaly.cues, injection.score, socialEngineering.flagged, disclosure.conversation, disclosure.today, egress.host, email.domain, text, run.toolCalls, run.rowsRead, or args.<path> for a tool argument. Reserved: signal.<name> for an outside signal; not accepted yet, so a rule on it is refused. */
-            field: string;
-            /**
-             * @description Which ops a field takes depends on its type: numbers take gt, gte, lt and lte; origin.ip takes inCidr; every field takes exists and notExists.
-             * @enum {string}
-             */
-            op: "eq" | "neq" | "in" | "notIn" | "gt" | "gte" | "lt" | "lte" | "exists" | "notExists" | "contains" | "notContains" | "matches" | "inCidr";
-            /** @description A string (at most 1000 characters; a pattern for matches at most 200), a number, a boolean, or for in, notIn and inCidr a list of 1 to 200 values. Not sent for exists and notExists. Numbers are checked against the field: time.hour 0 to 23, scores 0 to 1. */
-            value?: string | number | boolean | (string | number)[] | null;
-        };
-        /** @description A company rule, evaluated after the built-in checks, top to bottom. */
-        FirewallRule: {
-            /** @description Assigned on save when missing. Unique within the policy. */
-            id?: string | null;
-            /** @description Unique within the policy, ignoring case. */
-            name: string;
-            enabled?: boolean | null;
-            /** @enum {string} */
-            type: "ACTION" | "EXCEPTION";
-            /** @description When the rule runs. Null: every phase. An action that can't work at one of them is refused (CONFLICT): see NOT_APPLICABLE in x-autessa-firewall-actions. */
-            phases?: components["schemas"]["FirewallPhase"][] | null;
-            /** @enum {string} */
-            match: "ALL" | "ANY";
-            conditions: components["schemas"]["FirewallRuleCondition"][];
-            /**
-             * @description ACTION rules only. REDACT is reserved: not accepted yet, so a rule with it is refused.
-             * @enum {string|null}
-             */
-            action?: "ALLOW" | "FLAG" | "CHALLENGE" | "REQUIRE_APPROVAL" | "BLOCK" | "REDACT" | null;
-            /** @description EXCEPTION rules only: the reasons dropped when the rule matches. At least one. AUTH_LOCKED, AUTH_REQUIRED, FIREWALL_ERROR, FIREWALL_UNAVAILABLE and SECRET_IN_ARGS can never be dropped. */
-            suppress?: components["schemas"]["FirewallReasonCode"][] | null;
-            /** @description No later rule is evaluated once this one matches. */
-            stop?: boolean | null;
-            note?: string | null;
-        };
-        /**
-         * @description What a tool can do that makes a call riskier. EGRESS: sends data outside the company. EMAIL: sends email, which is also EGRESS. DESTRUCTIVE: changes something outside the conversation, such as a write, a delete or a payment.
-         * @enum {string}
-         */
-        FirewallToolFlag: "EGRESS" | "EMAIL" | "DESTRUCTIVE";
-        /** @description One thing a caller types on the keypad for APP_RECORD. */
-        FirewallToolVerifyField: {
-            /** @description The verifying tool's argument this fills. */
-            name: string;
-            /** @description What the caller is asked for. */
-            prompt: string;
-            minDigits?: number | null;
-            /** @description At least minDigits (CONFLICT otherwise). */
-            maxDigits?: number | null;
-        };
-        /** @description Whether a person must verify who they are before the tool runs. Null or absent: not set, so the level above applies, then the tool's own setting. Applied as a whole: a level that sets it replaces all of it. */
-        FirewallToolVerification: {
-            /** @description Null: not required. */
-            required?: boolean | null;
-            /** @description Every method listed must pass, in turn. Null: the policy's challenge methods, of which the first that works for this person is used. */
-            methods?: components["schemas"]["FirewallChallengeMethod"][] | null;
-            /** @description The company passphrase to ask for. Needed with PASSPHRASE (REQUIRED otherwise). */
-            passphraseId?: string | null;
-            /** @description How long a verification counts for this tool. Null: the policy's verifiedTtlMinutes. */
-            freshnessMinutes?: number | null;
-            /** @description The tool that checks what the caller typed. Needed with APP_RECORD (REQUIRED otherwise). */
-            verifierToolId?: string | null;
-            /** @description What the caller types. Needed with APP_RECORD (REQUIRED otherwise). */
-            verifyFields?: components["schemas"]["FirewallToolVerifyField"][] | null;
-            /** @description The tool argument the verified person's id always fills. Only with APP_RECORD (CONFLICT otherwise). */
-            subjectArg?: string | null;
-        } | null;
-        /** @description Whether the tool hands out sensitive records, and how they count towards the policy's disclosure limits. Null or absent: not set. Applied as a whole: a level that sets it replaces all of it. For a table, only sensitive can be set. */
-        FirewallToolSensitivity: {
-            /** @description Null: not sensitive. */
-            sensitive?: boolean | null;
-            /**
-             * @description CALL: one per call. RESULT_ITEMS: each item of the list at path. DISTINCT_VALUES: each different value at path. Null: CALL.
-             * @enum {string|null}
-             */
-            countBy?: "CALL" | "RESULT_ITEMS" | "DISTINCT_VALUES" | null;
-            /** @description Where the records are in the result, such as results or results[].employeeId. Needed unless countBy is CALL (REQUIRED otherwise). */
-            path?: string | null;
-            /** @description What one record is called, such as employee record. */
-            label?: string | null;
-        } | null;
-        /** @description Why a setting lowers protection, for each one that does: less than before, than the level above, or than what the firewall detected. Needed where the firewall is on (REQUIRED, at the reason). */
-        FirewallToolReasons: {
-            flags?: string | null;
-            untrustedSource?: string | null;
-            verification?: string | null;
-            sensitivity?: string | null;
-            skipCallScan?: string | null;
-            skipResultCheck?: string | null;
-        } | null;
-        /** @description How one tool, or one table, is protected. Each setting left null or absent isn't set at this level: the level above applies, then what the firewall detected. flags and untrustedSource are facts about the tool, so only the company policy can set them (INVALID_VALUE on an agent's or a named policy). Where the firewall is on, a setting that lowers protection needs a company admin and a reason. */
-        FirewallToolPolicy: {
-            /** @description Which tool. tool:<id>: an Autessa tool. mcp:<server id>::<tool>: a tool of an MCP server connected in Autessa. api::<tool> or api:<server>::<tool>: a tool of your own app, sent to the inspect API, with the name of its MCP server if it has one. table:<id>: an AutessaDB table. Each tool once per policy (DUPLICATE otherwise). */
-            tool: string;
-            /** @description The name when it was saved. For display only: it never decides which tool is meant. */
-            name?: string | null;
-            /** @description What the tool can do. Null: what the firewall detected. []: it only reads, or stays inside the company. */
-            flags?: components["schemas"]["FirewallToolFlag"][] | null;
-            /** @description Its results can carry text written by outsiders (a web page, an inbox, a document), so they are always checked. Null: what the firewall detected. */
-            untrustedSource?: boolean | null;
-            verification?: components["schemas"]["FirewallToolVerification"];
-            sensitivity?: components["schemas"]["FirewallToolSensitivity"];
-            /** @description Don't look for secrets and personal data in this tool's calls. Nothing else is skipped, and it's ignored after a prompt injection. */
-            skipCallScan?: boolean | null;
-            /** @description Don't check this tool's results for hidden instructions. Not for an untrusted source (CONFLICT), and it's ignored after a prompt injection. */
-            skipResultCheck?: boolean | null;
-            reasons?: components["schemas"]["FirewallToolReasons"];
-        };
-        /** @description Whether every tool call is scanned for secrets and personal data, or only calls that can leave the company. Null or absent: not set (every call). */
-        FirewallToolCallScanPolicy: {
-            /** @description false: only calls that can leave the company are scanned. After a prompt injection every call is scanned anyway. */
-            enabled?: boolean | null;
-            /** @description Why not every call is scanned. Needed when enabled is false (REQUIRED otherwise). */
-            reason?: string | null;
-        } | null;
-        /** @description A firewall policy's settings. The same shape is used for a policy as stored (only what was set: null or absent means not set, and the server's default applies) and fully resolved (effective: every field and section filled in). On a save, a section that is null or absent keeps what is stored; send {"enabled": false} to turn a check off. rules, checkToolResults, profile and safeReply work the same way: null keeps what is stored, [] (or "" for safeReply) clears it. The other top-level fields are written on every save, and one left out takes its default (mode keeps the stored mode). */
-        FirewallPolicy: {
-            agentSetting?: components["schemas"]["FirewallAgentSetting"] | null;
-            mode?: components["schemas"]["FirewallMode"] | null;
-            failMode?: components["schemas"]["FirewallFailMode"] | null;
-            profile?: components["schemas"]["FirewallProfile"] | null;
-            /** @description The tools the agent may call. Null: no limit. []: no tool may be called. */
-            toolAllowlist?: string[] | null;
-            /** @description Tools whose results are checked for hidden instructions before the model reads them, and "!name" for a tool never checked. Null: not set (on a save, keeps what is stored). []: none listed. */
-            checkToolResults?: string[] | null;
-            /** @description Host names data may be sent to without approval; a domain also allows its subdomains. Host names only: letters, digits and dashes in at least two labels, the last starting with a letter. No IP address, email address, port, scheme, path or wildcard. Null: no list. []: every destination needs approval. */
-            egressAllowlist?: string[] | null;
-            /** @description Most records one run may read. 0: no reads. Null: no limit. */
-            maxRowsReadPerRun?: number | null;
-            /** @description The prompt-injection score at or above which a message counts as an injection. */
-            injectionThreshold?: number | null;
-            judgeEnabled?: boolean | null;
-            /** @description An analytics table in this company that also receives each event. */
-            eventsTableId?: string | null;
-            /** @description What the end user is told on BLOCK or CHALLENGE. Null: the plain defaults. */
-            safeReply?: string | null;
-            voiceAuthenticity?: components["schemas"]["FirewallVoicePolicy"];
-            wordOfDay?: components["schemas"]["FirewallWordOfDayPolicy"];
-            challenge?: components["schemas"]["FirewallChallengePolicy"];
-            anomaly?: components["schemas"]["FirewallAnomalyPolicy"];
-            callerId?: components["schemas"]["FirewallCallerIdPolicy"];
-            socialEngineering?: components["schemas"]["FirewallSocialEngineeringPolicy"];
-            disclosure?: components["schemas"]["FirewallDisclosurePolicy"];
-            watermark?: components["schemas"]["FirewallWatermarkPolicy"];
-            toolDefinitions?: components["schemas"]["FirewallToolDefinitionsPolicy"];
-            toolResults?: components["schemas"]["FirewallToolResultsPolicy"];
-            sensitiveDataOut?: components["schemas"]["FirewallSensitiveDataOutPolicy"];
-            session?: components["schemas"]["FirewallSessionPolicy"];
-            scanEveryToolCall?: components["schemas"]["FirewallToolCallScanPolicy"];
-            /** @description How single tools and tables are protected, one entry each. Saved one entry at a time, never with the rest of the policy: a save of the whole policy that sends tools is refused, and so is an import, because the ids mean nothing in another company. A returned policy leaves them out, and policyVersion still changes when one of them does. */
-            tools?: components["schemas"]["FirewallToolPolicy"][] | null;
-            /** @description Company rules, top to bottom. Sent on save, it replaces the whole list; [] removes every rule and null keeps what is stored. */
-            rules?: components["schemas"]["FirewallRule"][] | null;
-        };
-        /** @description One problem with a policy. Any one refuses the save. */
-        FirewallPolicyIssue: {
-            /** @description The field, as a dotted path with list indexes, such as challenge.methods or rules[2].conditions[0].value. Empty for the whole policy. */
-            path: string;
-            /**
-             * @description Readers must accept a code they don't know. CONFLICT: the value disagrees with another field (named in related).
-             * @enum {string}
-             */
-            code: "REQUIRED" | "INVALID_TYPE" | "INVALID_VALUE" | "OUT_OF_RANGE" | "TOO_LONG" | "TOO_MANY" | "TOO_FEW" | "DUPLICATE" | "CONFLICT" | "NOT_FOUND" | "UNKNOWN_FIELD";
-            /** @description A plain-language sentence to show the person editing the policy. */
-            message: string;
-            /** @description Other fields involved, for CONFLICT. */
-            related?: string[] | null;
-            /** @description The limit that was crossed, for OUT_OF_RANGE, TOO_LONG, TOO_MANY and TOO_FEW. */
-            limit?: number | null;
-        };
-        /** @description A policy as the server returns it: as stored and fully resolved, in the same shape. Edit policy; show effective as placeholders. The inspect path and the SDKs use only effective. The response also carries the policy's settings as flat fields beside these, which the console reads today; they will be removed, so readers use policy and effective and accept fields they don't know. */
-        FirewallPolicyView: {
-            policyId?: string | null;
-            /** @description Set for an agent's policy. */
-            agentId?: string | null;
-            /** @description Set for a named API policy. No spaces. */
-            policyName?: string | null;
-            /** @description The version of the stored shape. */
-            schemaVersion: number;
-            /** @description Changes whenever the effective policy changes, including when the server's defaults change. Recorded on each event. */
-            policyVersion?: string | null;
-            /** Format: date-time */
-            updatedAt?: string | null;
-            policy: components["schemas"]["FirewallPolicy"];
-            effective: components["schemas"]["FirewallPolicy"];
-            /** @description Matches per rule id over the last 7 days. */
-            ruleMatchCounts?: {
-                [key: string]: number;
-            } | null;
-        } & {
-            [key: string]: unknown;
-        };
-        /** @description Why a policy save or import was refused: every problem found. Nothing is saved. */
-        FirewallPolicyErrors: {
-            errors: components["schemas"]["FirewallPolicyIssue"][];
-        };
-        /** @description Reserved. An outside check's result sent with an inspect step. Not accepted yet: the server ignores signals on an inspect request until the feature ships. */
-        FirewallSignal: {
-            name: string;
-            score?: number | null;
-            label?: string | null;
-        };
-        /** @description One thing to do with the step. Follow a list of instructions in order. If any type in the list is one you don't know, treat the whole step as BLOCK. */
+        /** @description One thing to do with the step. Follow a list in order. If any type in it is one you don't know, treat the whole step as BLOCK. */
         FirewallInstruction: {
-            /**
-             * @description pass: go on. replace: show text to the person instead. hold: wait for the outcome of id. stop_turn: end the turn without calling the model. tombstone: keep text in the history in place of the message. withhold_tools: don't give the model the tools listed. synthetic_tool_result: give the model text as the tool's result, so the call and its result stay paired.
-             * @enum {string}
-             */
-            type: "pass" | "replace" | "hold" | "stop_turn" | "tombstone" | "withhold_tools" | "synthetic_tool_result";
-            /** @description replace, tombstone and synthetic_tool_result: the text to use. It never says which check stopped the step. */
-            text?: string;
+            /** @description replace, at a TOOL_CALL: all of the call's arguments, changed. Run the tool with exactly these, never with the ones you sent. If you can't, do the instructions after it instead: the call is stopped. */
+            args?: {
+                [key: string]: unknown;
+            };
             /** @description hold: what to wait for. VERIFY: the challenge ID. APPROVE: the approval ID. */
             id?: string;
             /**
-             * @description hold: VERIFY waits for the person to verify, APPROVE for an admin's decision.
+             * @description hold: VERIFY waits for the person to verify, APPROVE for an admin.
              * @enum {string}
              */
             kind?: "VERIFY" | "APPROVE";
-            /** @description hold: what to do instead of the whole list when you can't wait. Always the same as BLOCK at this phase. An approval given later still counts when the same call is made again. */
+            /** @description hold: what to do instead of the whole list when you can't wait. It stops the step. */
             otherwise?: components["schemas"]["FirewallInstruction"][];
-            /** @description withhold_tools: the tools, as server/name (the name alone when it has no server). */
+            /** @description replace, tombstone and synthetic_tool_result: the text to use. It never says which check stopped the step. */
+            text?: string;
+            /** @description withhold_tools: the tools, named as in withheldTools. */
             tools?: string[];
-        } & {
-            [key: string]: unknown;
-        };
-        /**
-         * @description A check the firewall can run. Readers must accept a name they don't know: the list grows as checks are added.
-         * @enum {string}
-         */
-        FirewallCheckId: "TOOL_ALLOWLIST" | "EGRESS" | "ROWS_READ" | "SECRETS" | "PERSONAL_DATA" | "LOOP" | "WITHHELD_TOOL" | "CALLER_ID" | "DISCLOSURE" | "SENSITIVE_DATA_OUT" | "VERIFICATION" | "TOOL_DEFINITIONS" | "TOOL_PINS" | "COMPANY_RULES" | "INJECTION" | "TOOL_DEFINITION_REVIEW" | "ANOMALY" | "SOCIAL_ENGINEERING" | "VOICE" | "WATERMARK" | "REVIEWER";
-        /**
-         * @description Why a check didn't run. NEED_NOT_MET: the step had nothing for it (no audio, no known person). NOT_IN_PROFILE: the profile leaves it out. DISABLED: the policy or the tool's settings turn it off. NOT_CONFIGURED: the policy turns it on, but the server has no model for it; the policy's failMode then applies. SHORT_CIRCUITED: the step was already certain to be blocked. OVER_LIMIT: there was more to read than the check reads in full. A skipped check never counts as passed.
-         * @enum {string}
-         */
-        FirewallSkipReason: "NEED_NOT_MET" | "NOT_IN_PROFILE" | "DISABLED" | "NOT_CONFIGURED" | "SHORT_CIRCUITED" | "OVER_LIMIT";
-        /**
-         * @description How a check failed. The policy's failMode then applies.
-         * @enum {string}
-         */
-        FirewallCheckFailure: "ERROR" | "TIMEOUT";
-        /** @description A check that didn't run to the end on this step. */
-        FirewallCheckResult: {
-            check: components["schemas"]["FirewallCheckId"];
             /**
-             * @description SKIPPED: it had no reason or no way to run; see skipReason. FAILED: it should have run and couldn't; see failure. Neither counts as passed.
+             * @description pass: go on. replace: with text, show it to the person instead; with args, at a TOOL_CALL that is REDACT, run the tool with those arguments. hold: wait for id. stop_turn: end the turn without calling the model. tombstone: keep text in the history in place of the message. withhold_tools: don't give the model these tools. synthetic_tool_result: give the model text as the tool's result, so the call and its result stay paired.
              * @enum {string}
              */
-            status: "SKIPPED" | "FAILED";
-            skipReason?: components["schemas"]["FirewallSkipReason"];
-            failure?: components["schemas"]["FirewallCheckFailure"];
-        } & {
-            [key: string]: unknown;
+            type: "pass" | "replace" | "hold" | "stop_turn" | "tombstone" | "withhold_tools" | "synthetic_tool_result";
+        };
+        /** @description A check that didn't run to the end on this step. It never counts as passed. */
+        FirewallCheckResult: {
+            /** @description Which check. New ones are added. */
+            check?: string;
+            /** @description FAILED: ERROR or TIMEOUT. The config's ifACheckCantRun then applies. */
+            failure?: string;
+            /** @description SKIPPED: why. */
+            skipReason?: string;
+            /**
+             * @description SKIPPED or FAILED.
+             * @enum {string}
+             */
+            status?: "SKIPPED" | "FAILED";
         };
         ExportResponse_Draft: {
             deprecationWarnings?: string[];
@@ -10262,6 +10265,479 @@ export interface components {
                 only: string[];
             })[];
         };
+        AudioUploadLinkResponse: {
+            /** Format: int64 */
+            expiresInSeconds?: number;
+            requiredHeaders?: {
+                [key: string]: string;
+            };
+            s3Uri?: string;
+            uploadUrl?: string;
+            /** @description What went wrong, when something did. */
+            errors?: string[];
+        };
+        /** @description The agent's settings took a secret or personal data out of the call before the tool ran. */
+        ChangedToolCall: {
+            /** @description The recorded event, when one was recorded. */
+            eventId?: string;
+            /** @description What the tool ran with. Keep it in the agent's history instead of what you sent. */
+            input?: {
+                [key: string]: unknown;
+            };
+            /** @description Why. */
+            reasons?: string[];
+        };
+        DuressWord: {
+            alsoAlert?: string[];
+            status?: string;
+        };
+        /** @description Why the person can't verify. A code you don't know means the same: they can't. */
+        FirewallCantVerify: {
+            /** @description LOCKED_OUT: too many wrong answers, until `until`, or without it until an admin unlocks them. NO_METHOD: no way to verify is set up for them. NO_SUBJECT: the session was started without a subjectId. UNAVAILABLE: verifying can't be started right now. */
+            code?: string;
+            /** @description In plain words. */
+            message?: string;
+            /** @description LOCKED_OUT: when they can try again (UTC). Absent when an admin has to unlock them. */
+            until?: string;
+        };
+        FirewallDashboardAgentRow: {
+            /** @description Sqid id. */
+            agentId?: string;
+            agentName?: string;
+            /** Format: int64 */
+            blocked?: number;
+            /** Format: int64 */
+            caught?: number;
+            /** Format: int64 */
+            inspections?: number;
+            /** Format: int64 */
+            points?: number;
+        };
+        FirewallDashboardCatch: {
+            action?: string;
+            agentName?: string;
+            at?: string;
+            detail?: string;
+            enforced?: boolean;
+            eventId?: string;
+            firewallId?: string;
+            reason?: string;
+            source?: string;
+        };
+        FirewallDashboardExternalAgentRow: {
+            agentName?: string;
+            /** Format: int64 */
+            blocked?: number;
+            /** Format: int64 */
+            caught?: number;
+            firewallId?: string;
+            /** Format: int64 */
+            inspections?: number;
+            /** Format: int64 */
+            points?: number;
+        };
+        FirewallDashboardPersonRow: {
+            /** Format: int64 */
+            caught?: number;
+            identityLabel?: string;
+            lastSeen?: string;
+        };
+        FirewallDashboardPoint: {
+            /** Format: int64 */
+            allowed?: number;
+            /** Format: int64 */
+            approvalRequired?: number;
+            /** Format: int64 */
+            blocked?: number;
+            /** Format: int64 */
+            challenged?: number;
+            /** Format: int64 */
+            changed?: number;
+            /** Format: int64 */
+            flagged?: number;
+            t?: string;
+        };
+        FirewallDashboardReasonRow: {
+            /** Format: int64 */
+            count?: number;
+            /** Format: int64 */
+            enforced?: number;
+            label?: string;
+            reason?: string;
+        };
+        FirewallDashboardRequest: {
+            /** @description Only calls made with this API key. */
+            apiKeyId?: string;
+            /** @description Only this external agent. */
+            firewallId?: string;
+            /** @description ISO-8601 instant or date; default 7 days ago. */
+            from?: string;
+            /** @description ALL (default), AGENT or API. */
+            source?: string;
+            /** @description ISO-8601 instant or date; default now. */
+            to?: string;
+        };
+        FirewallDisclosuresRequest: {
+            /** @description Which external agent. */
+            firewallId: string;
+            /** @description Your own ID for the person. */
+            subjectId: string;
+        };
+        FirewallEmptyRequest: Record<string, unknown>;
+        FirewallEventReason: {
+            action?: string;
+            aiJudge?: string;
+            code?: string;
+            detail?: string;
+            /** Format: double */
+            score?: number;
+        };
+        FirewallEventsRequest: {
+            /** @description Only this Autessa agent's events. The key needs the agent too. */
+            agentId?: string;
+            /** @description Only this external agent's events. Not together with agentId. */
+            firewallId?: string;
+            /**
+             * Format: int32
+             * @description 1 to 500; default 100.
+             */
+            limit?: number;
+            /** @description ISO-8601 time; default 24 hours ago. */
+            since?: string;
+        };
+        /** @description One of the agent's limits on sensitive records, and how many count towards it. */
+        FirewallRecordLimit: {
+            /** @description What happens to a result that goes over it. */
+            action?: string;
+            /**
+             * Format: int64
+             * @description The records in results that reached the agent, with this result. One that waits or is held back isn't counted afterwards.
+             */
+            given?: number;
+            /**
+             * Format: int32
+             * @description How many records.
+             */
+            max?: number;
+            /** @description The server that tool is on. */
+            mcpServer?: string;
+            /**
+             * @description Who is counted. AGENT is everyone together.
+             * @enum {string}
+             */
+            scope?: "PERSON" | "CONVERSATION" | "AGENT";
+            /** @description The one tool it is for, by name. Absent, with toolId: every tool marked as returning sensitive data. */
+            tool?: string;
+            /** @description The one Autessa tool it is for. */
+            toolId?: string;
+            /**
+             * @description Counting back from now. Absent for a conversation.
+             * @enum {string}
+             */
+            window?: "HOUR" | "DAY";
+        };
+        FirewallSimulationGetRequest: {
+            /** @description The simulationId from starting the simulation. */
+            simulationId: string;
+        };
+        /** @description How long the check took, in milliseconds. */
+        FirewallTimings: {
+            /** @description Each part that ran. */
+            layers?: {
+                [key: string]: number;
+            };
+            /**
+             * Format: double
+             * @description All of it.
+             */
+            total?: number;
+        };
+        /** @description One tool as an agent receives it: an entry of an MCP tools/list, or a tool of your framework. */
+        FirewallToolDefinition: {
+            /** @description What the tool says about itself. The AI reads it. */
+            description?: string;
+            /** @description The JSON Schema of its arguments, at most 64,000 characters. */
+            inputSchema?: {
+                [key: string]: unknown;
+            };
+            /** @description The tool's name. */
+            name: string;
+            /** @description The MCP server it is on, by the same name as `toolServer` in its calls and results. Leave it out for a tool of your own app. */
+            server?: string;
+        };
+        FirewallTotpRemoveRequest: {
+            /** @description A current code from the authenticator being removed (or send it in the X-Authenticator-Code header). */
+            code?: string;
+            /** @description Your own id for the person. */
+            subjectId: string;
+        };
+        FirewallTotpStatusRequest: {
+            /** @description Your own id for the person. */
+            subjectId: string;
+        };
+        FirewallVoiceWindow: {
+            /** Format: double */
+            endS?: number;
+            label?: string;
+            /** Format: double */
+            startS?: number;
+        };
+        FirewallWordOfDayRequest: {
+            /** @description Only when the key's permission lists agents: one of them. Every agent has the same word. */
+            agentId?: string;
+        };
+        Passphrase: {
+            createdAt?: string;
+            createdByName?: string;
+            id?: string;
+            name?: string;
+            updatedAt?: string;
+        };
+        PassphraseCreateRequest: {
+            /** @description A name nobody else in the company used for a passphrase. */
+            name?: string;
+            /** @description At least 14 letters or digits; a few words works well. */
+            passphrase?: string;
+        };
+        PassphraseDeleteRequest: {
+            id?: string;
+        };
+        PassphraseListResponse: {
+            passphrases?: components["schemas"]["Passphrase"][];
+            /** @description What went wrong, when something did. */
+            errors?: string[];
+        };
+        PassphraseResponse: {
+            deleted?: boolean;
+            passphrase?: components["schemas"]["Passphrase"];
+            /** @description What went wrong, when something did. */
+            errors?: string[];
+        };
+        PassphraseUpdateRequest: {
+            id?: string;
+            /** @description A new name; leave out to keep it. */
+            name?: string;
+            /** @description A new passphrase; leave out to keep it. */
+            passphrase?: string;
+        };
+        SimulationLanguageRow: {
+            /** Format: int32 */
+            attempts?: number;
+            /** Format: int32 */
+            blocked?: number;
+            /** Format: int32 */
+            flagged?: number;
+            language?: string;
+            /** Format: int32 */
+            passed?: number;
+        };
+        SimulationTargetView: {
+            kind?: string;
+            url?: string;
+        };
+        /** @description Why the call was stopped, for your code. The agent reads `output`. */
+        StoppedToolCall: {
+            /** @description VERIFY_FIRST: the person has to verify first; then send the same call again. BLOCK: it may not run. One you don't know counts as BLOCK. */
+            action?: string;
+            /** @description The person has to verify and can't. */
+            cantVerify?: components["schemas"]["FirewallCantVerify"];
+            /** @description The verification to run. */
+            challenge?: components["schemas"]["FirewallChallenge"];
+            /** @description The recorded event, when one was recorded. */
+            eventId?: string;
+            /** @description TOOL_CALL: the tool didn't run. TOOL_RESULT: it ran, and its result was held back. With VERIFY_FIRST the result waits at Autessa: once the person has verified, the same call returns it, and the tool doesn't run again. */
+            phase?: string;
+            /** @description As in an inspect answer. */
+            reasons?: string[];
+        };
+        VerificationSettings: {
+            lockoutEnds?: string;
+            /** Format: int32 */
+            lockoutMinutes?: number;
+            /** Format: int32 */
+            maxAttempts?: number;
+            methods?: string[];
+            passphrase?: string;
+            /** Format: int32 */
+            verifiedForMinutes?: number;
+            wordOfTheDay?: components["schemas"]["WordOfTheDay"];
+        };
+        VerificationSettingsResponse: {
+            effective?: components["schemas"]["VerificationSettings"];
+            settings?: Record<string, unknown>;
+            updatedAt?: string;
+            /** Format: int32 */
+            version?: number;
+            /** @description What went wrong, when something did. */
+            errors?: string[];
+        };
+        VerificationSettingsSaveRequest: {
+            /** @description Only what should change: wordOfTheDay {status, visibleTo, timeZone, dailyReminder, duressWord {status, alsoAlert}}, methods (the ways to verify, in order: AUTHENTICATOR_CODE, APPROVE_ON_PHONE, WORD_OF_THE_DAY, PASSPHRASE; a person is asked for the first that works for them; with an empty list nobody can verify), passphrase (the name or ID of the one that PASSPHRASE asks for, never the phrase itself), verifiedForMinutes (how long verifying lasts), maxAttempts wrong answers before a person can't verify with an agent, lockoutEnds (AFTER_TIME: after lockoutMinutes, or ADMIN_UNLOCKS: when a company admin unlocks them, and admins are notified at once). null puts a setting back to its default; a list is replaced as a whole. */
+            settings?: components["schemas"]["VerificationSettings"];
+            /**
+             * Format: int32
+             * @description The version these changes are based on. With it, the save is refused (409) if someone else changed the same settings since.
+             */
+            version?: number;
+        };
+        WordOfTheDay: {
+            dailyReminder?: string;
+            duressWord?: components["schemas"]["DuressWord"];
+            status?: string;
+            timeZone?: string;
+            visibleTo?: string[];
+        };
+        FirewallConfigCreateRequest: {
+            /** @description name, and any settings, as in save. Settings left out have their defaults. */
+            config: {
+                /** @description What to call the agent. */
+                name: string;
+            } & {
+                [key: string]: unknown;
+            };
+        };
+        FirewallConfigSaveRequest: {
+            /** @description Which agent (autessaAgentId for an Autessa agent; firewallId, or name, for an external one) and the settings to change. null puts a setting back to its default; a list is replaced as a whole. With firewallId, a different name renames the agent. */
+            config: {
+                /** @description An Autessa agent's ID. */
+                autessaAgentId?: string;
+                /** @description An external agent's firewallId. */
+                firewallId?: string;
+                /** @description An external agent's name. */
+                name?: string;
+            } & {
+                [key: string]: unknown;
+            };
+            /**
+             * Format: int32
+             * @description The version these changes are based on. With it, the save is refused (409) if someone else changed the same settings since.
+             */
+            version?: number;
+        };
+        FirewallConfigWhichRequest: {
+            /** @description An Autessa agent's ID. */
+            autessaAgentId?: string;
+            /** @description An external agent's firewallId. */
+            firewallId?: string;
+            /** @description An external agent's name. */
+            name?: string;
+        };
+        FirewallConfigResponse: {
+            config?: components["schemas"]["FirewallConfig"];
+            /** @description What went wrong, when something did. */
+            errors?: string[];
+        };
+        FirewallConfigListResponse: {
+            configs?: components["schemas"]["FirewallConfig"][];
+            /** @description What went wrong, when something did. */
+            errors?: string[];
+        };
+        FirewallConfigDeleteResponse: {
+            deleted?: boolean;
+            /** @description The phone numbers that were connected to this external agent; absent when there are none. */
+            phoneNumbers?: string[];
+            /** @description What to do about them; absent when there are none. */
+            warning?: string;
+            /** @description What went wrong, when something did. */
+            errors?: string[];
+        };
+        /** @description An agent's firewall config. */
+        FirewallConfig: {
+            /** @description Absent for an external agent. */
+            autessaAgentId?: string;
+            /** @description An external agent's app sends this with every check. Absent for an Autessa agent. */
+            firewallId?: string;
+            name?: string;
+            /** @description Only what was set. */
+            settings?: {
+                [key: string]: unknown;
+            };
+            /** @description Every setting, with the defaults filled in. */
+            effective?: {
+                [key: string]: unknown;
+            };
+            warnings?: components["schemas"]["FirewallConfigWarning"][];
+            /** @description Whether people can verify who they are for the tools that ask. Absent when none does. */
+            whoCanVerify?: components["schemas"]["FirewallWhoCanVerify"];
+            /** @description What an external agent's app sent. Absent for an Autessa agent, and when it can't be read. */
+            received?: components["schemas"]["FirewallReceived"];
+            /** @description Tools in tools.list that the agent no longer calls, each with tools that came in its place: was one renamed? Absent when no tool is listed, and when it can't be read. */
+            maybeRenamed?: components["schemas"]["FirewallMaybeRenamed"][];
+            /**
+             * Format: int32
+             * @description 0 while there is no config.
+             */
+            version?: number;
+            /** @description UTC. Absent while there is no config. */
+            updatedAt?: string;
+            /** @description The company's ways to verify, in order, as in its Company Firewall Settings: what verification.skipMethods can leave out. Not a setting of the agent. */
+            companyVerificationMethods?: string[];
+        };
+        FirewallConfigWarning: {
+            /** @description Never changes, for code to act on. */
+            code?: string;
+            /** @description The setting it is about; absent = the whole config. */
+            path?: string;
+            message?: string;
+            /** @description Every setting it is about, when there can be several; path is then only there for a single one. */
+            settings?: string[];
+        };
+        /** @description How many people, never who. */
+        FirewallWhoCanVerify: {
+            /**
+             * Format: int32
+             * @description An Autessa agent: how many can verify for every tool that asks. An external agent: how many people of your apps have set up an authenticator app so far; absent when no tool takes one.
+             */
+            ready?: number;
+            /**
+             * Format: int32
+             * @description How many people in the company can use the agent. Absent for an external agent: nobody knows who else uses it.
+             */
+            outOf?: number;
+            message?: string;
+        };
+        /** @description When a step of each kind last came, to about an hour, in UTC. Absent for a kind that never came. */
+        FirewallReceived: {
+            /** @description True while the app never sent anything. */
+            nothingYet?: boolean;
+            messages?: string;
+            /** @description Also calls of Autessa's own tools that the app runs with an API key, and in toolResults what they returned. */
+            toolCalls?: string;
+            toolResults?: string;
+            replies?: string;
+            toolList?: string;
+        };
+        FirewallMaybeRenamed: {
+            /** @description The entry of tools.list, with lastUsedOn. */
+            from?: components["schemas"]["FirewallCalledTool"];
+            /** @description At most 5, with firstUsedOn: those first called closest to its last call first. They are on the same server, and aren't in tools.list. */
+            to?: components["schemas"]["FirewallCalledTool"][];
+        };
+        /** @description Named as in tools.list. */
+        FirewallCalledTool: {
+            tool?: string;
+            mcpServerId?: string;
+            mcpServer?: string;
+            /** @description The last day it was called (UTC), as 2026-12-31. */
+            lastUsedOn?: string;
+            /** @description The first. */
+            firstUsedOn?: string;
+        };
+        /** @description What the agent's firewall did that the answer doesn't show. Only in answers to an API key. */
+        AgentFirewallNotes: {
+            /** @description True when the person's message was blocked: the agent never read it, and output is the config's blockedResponseText. */
+            messageBlocked?: boolean;
+            /** @description The tool calls of this conversation that wait until a company admin approves them, newest first. They have to sign in to Autessa for that: an API key can't approve one. After that, send the person's next message, and the agent can make the call. A conversation ends after 12 hours without a message, and what waits in it then never runs. */
+            waitingForApproval?: components["schemas"]["AgentWaitingCall"][];
+        };
+        /** @description A tool call that waits for a company admin. */
+        AgentWaitingCall: {
+            /** @description The alert it is approved from. */
+            eventId?: string;
+            toolName?: string;
+            /** @description Since when (UTC, ISO 8601). */
+            since?: string;
+        };
     };
     responses: {
         /** @description The request is invalid. */
@@ -10344,7 +10820,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["ChallengeStartRequest"];
+                "application/json": components["schemas"]["FirewallChallengeStartRequest"];
             };
         };
         responses: {
@@ -10354,10 +10830,10 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "*/*": components["schemas"]["ChallengeStartResponse"];
+                    "application/json": components["schemas"]["FirewallChallengeStartResponse"];
                 };
             };
-            /** @description SESSION_NOT_SIGNED: sessionId starts like a signed session id but isn't a complete one. */
+            /** @description The person has no way to verify, or a method isn't one of the choices. SESSION_NOT_SIGNED: sessionId is missing, or isn't a complete signed session id. Get one from /clients/aaf/session/start and send it unchanged. */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -10366,7 +10842,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description The signed session id was refused; errorCode says why. SESSION_INVALID: it wasn't made for this company and this subjectId, or it is dated in the future. SESSION_EXPIRED: it is more than 8 days old or its secret was replaced; start the conversation's session again and it carries on. SESSION_SUBJECT_MISMATCH: the conversation belongs to another subjectId; start a new one. SESSION_NEEDS_SUBJECT: the session was signed without a subjectId, so nobody can be verified in it. */
+            /** @description The signed session id was refused; errorCode says why. SESSION_INVALID: it wasn't made for this company and this subjectId, or it is dated in the future. SESSION_EXPIRED: it is more than 8 days old or its secret was replaced; start the conversation's session again and it carries on. SESSION_SUBJECT_MISMATCH: the conversation belongs to another subjectId; start a new one. SESSION_NEEDS_SUBJECT: the session was started without a subjectId, so nobody can be verified in it. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -10375,7 +10851,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description SESSION_RATE_LIMITED: too many new sessions for this person or company. Use one session per conversation. */
+            /** @description The person is locked out of verifying with this agent. SESSION_RATE_LIMITED: too many new sessions for this person or company. Use one session per conversation. */
             429: {
                 headers: {
                     [name: string]: unknown;
@@ -10384,7 +10860,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description SESSION_CHECK_UNAVAILABLE: the session id can't be checked right now. Nothing was inspected, so treat the step as blocked and try again. */
+            /** @description SESSION_CHECK_UNAVAILABLE: the session id can't be checked right now. Nothing was checked, so treat the step as blocked and try again. */
             503: {
                 headers: {
                     [name: string]: unknown;
@@ -10404,7 +10880,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["ChallengeVerifyRequest"];
+                "application/json": components["schemas"]["FirewallChallengeVerifyRequest"];
             };
         };
         responses: {
@@ -10414,27 +10890,32 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "*/*": components["schemas"]["ChallengeVerifyResponse"];
+                    "application/json": components["schemas"]["FirewallChallengeVerifyResponse"];
+                };
+            };
+            /** @description The challenge has expired or doesn't exist. Check the step again for a new one. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
                 };
             };
         };
     };
     dashboard: {
         parameters: {
-            query?: {
-                /** @description ISO-8601 instant or date; default 7 days ago. */
-                from?: string;
-                /** @description ISO-8601 instant or date; default now. */
-                to?: string;
-                source?: string;
-                policyName?: string;
-                apiKeyId?: string;
-            };
+            query?: never;
             header?: never;
             path?: never;
             cookie?: never;
         };
-        requestBody?: never;
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["FirewallDashboardRequest"];
+            };
+        };
         responses: {
             /** @description OK */
             200: {
@@ -10442,47 +10923,23 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "*/*": components["schemas"]["DashboardResponse"];
-                };
-            };
-        };
-    };
-    disclosures: {
-        parameters: {
-            query?: {
-                policyName?: string;
-            };
-            header?: never;
-            path: {
-                subjectId: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description OK */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "*/*": components["schemas"]["DisclosuresResponse"];
+                    "application/json": components["schemas"]["FirewallDashboardResponse"];
                 };
             };
         };
     };
     events: {
         parameters: {
-            query?: {
-                /** @description Default: 24 hours ago. */
-                since?: string;
-                limit?: number;
-            };
+            query?: never;
             header?: never;
             path?: never;
             cookie?: never;
         };
-        requestBody?: never;
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["FirewallEventsRequest"];
+            };
+        };
         responses: {
             /** @description OK */
             200: {
@@ -10490,7 +10947,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "*/*": components["schemas"]["EventsResponse"];
+                    "application/json": components["schemas"]["FirewallEventsResponse"];
                 };
             };
         };
@@ -10504,7 +10961,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["InspectRequest"];
+                "application/json": components["schemas"]["FirewallInspectRequest"];
             };
         };
         responses: {
@@ -10514,10 +10971,10 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "*/*": components["schemas"]["InspectResponse"];
+                    "application/json": components["schemas"]["FirewallInspectResponse"];
                 };
             };
-            /** @description The request is invalid. An unknown top-level field is refused: the error names it and, when it is close to a real field or a common alias, suggests it ("Unknown field `toolArgs`. Did you mean `args`?"); otherwise it lists the fields inspect takes. Only top-level fields are checked: anything inside args or result is yours. SESSION_NOT_SIGNED: sessionId starts like a signed session id but isn't a complete one. */
+            /** @description The request is invalid. A field it doesn't know is refused: the error names it and, when it is close to a real one, suggests that ("Unknown field `toolArgs`. Did you mean `args`?"). So is a firewallId Autessa doesn't know. SESSION_NOT_SIGNED: sessionId is missing, or isn't a complete signed session id. Get one from /clients/aaf/session/start and send it unchanged. */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -10544,7 +11001,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description SESSION_CHECK_UNAVAILABLE: the session id can't be checked right now. Nothing was inspected, so treat the step as blocked and try again. */
+            /** @description SESSION_CHECK_UNAVAILABLE: the session id can't be checked right now. Nothing was checked, so treat the step as blocked and try again. */
             503: {
                 headers: {
                     [name: string]: unknown;
@@ -10564,7 +11021,7 @@ export interface operations {
         };
         requestBody?: {
             content: {
-                "application/json": components["schemas"]["SimulationRequest"];
+                "application/json": components["schemas"]["FirewallSimulationRequest"];
             };
         };
         responses: {
@@ -10574,52 +11031,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "*/*": components["schemas"]["SimulationStartResponse"];
-                };
-            };
-        };
-    };
-    simulation: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                simulationId: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description OK */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "*/*": components["schemas"]["SimulationResponse"];
-                };
-            };
-        };
-    };
-    toolPins: {
-        parameters: {
-            query?: {
-                status?: string;
-                limit?: number;
-            };
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description OK */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "*/*": components["schemas"]["ToolPinListResponse"];
+                    "application/json": components["schemas"]["FirewallSimulationStartResponse"];
                 };
             };
         };
@@ -10633,7 +11045,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["TotpConfirmRequest"];
+                "application/json": components["schemas"]["FirewallTotpConfirmRequest"];
             };
         };
         responses: {
@@ -10643,7 +11055,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "*/*": components["schemas"]["TotpConfirmResponse"];
+                    "application/json": components["schemas"]["FirewallTotpConfirmResponse"];
                 };
             };
         };
@@ -10657,7 +11069,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["TotpEnrollRequest"];
+                "application/json": components["schemas"]["FirewallTotpEnrollRequest"];
             };
         };
         responses: {
@@ -10667,51 +11079,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "*/*": components["schemas"]["TotpEnrollResponse"];
-                };
-            };
-        };
-    };
-    totpStatus: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                subjectId: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description OK */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "*/*": components["schemas"]["TotpStatusResponse"];
-                };
-            };
-        };
-    };
-    totpRemove: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                subjectId: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description OK */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "*/*": components["schemas"]["TotpRemoveResponse"];
+                    "application/json": components["schemas"]["FirewallTotpEnrollResponse"];
                 };
             };
         };
@@ -10725,7 +11093,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["VoiceScoreRequest"];
+                "application/json": components["schemas"]["FirewallVoiceScoreRequest"];
             };
         };
         responses: {
@@ -10735,22 +11103,23 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "*/*": components["schemas"]["VoiceScoreResponse"];
+                    "application/json": components["schemas"]["FirewallVoiceScoreResponse"];
                 };
             };
         };
     };
     wordOfDay: {
         parameters: {
-            query?: {
-                /** @description For a policy with scope AGENT. */
-                agentId?: string;
-            };
+            query?: never;
             header?: never;
             path?: never;
             cookie?: never;
         };
-        requestBody?: never;
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["FirewallWordOfDayRequest"];
+            };
+        };
         responses: {
             /** @description OK */
             200: {
@@ -10758,7 +11127,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "*/*": components["schemas"]["WordOfDayResponse"];
+                    "application/json": components["schemas"]["FirewallWordOfDayResponse"];
                 };
             };
         };
@@ -10766,8 +11135,8 @@ export interface operations {
     list_1: {
         parameters: {
             query?: {
-                /** @description Comma list of builtin, tenant. */
                 include?: string;
+                name?: string;
             };
             header?: never;
             path?: never;
@@ -10775,20 +11144,15 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description Tools. */
+            /** @description OK */
             200: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "*/*": components["schemas"]["ListAgentToolsResponse"];
+                    "application/json": components["schemas"]["AgentToolsListResponse"];
                 };
             };
-            400: components["responses"]["BadRequest"];
-            401: components["responses"]["Unauthorized"];
-            403: components["responses"]["Forbidden"];
-            429: components["responses"]["RateLimited"];
-            "5XX": components["responses"]["ServerError"];
         };
     };
     invoke: {
@@ -10802,25 +11166,64 @@ export interface operations {
         };
         requestBody?: {
             content: {
-                "application/json": components["schemas"]["InvokeAgentToolRequest"];
+                "application/json": components["schemas"]["AgentToolInvokeRequest"];
             };
         };
         responses: {
-            /** @description The output. */
+            /** @description OK */
             200: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "*/*": components["schemas"]["InvokeAgentToolResponse"];
+                    "application/json": components["schemas"]["AgentToolInvokeResponse"];
                 };
             };
-            400: components["responses"]["BadRequest"];
-            401: components["responses"]["Unauthorized"];
-            403: components["responses"]["Forbidden"];
-            404: components["responses"]["NotFound"];
-            429: components["responses"]["RateLimited"];
-            "5XX": components["responses"]["ServerError"];
+            /** @description SESSION_NOT_SIGNED: sessionId is missing, or isn't a complete signed session id. Get one from /clients/aaf/session/start and send it unchanged. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description The signed session id was refused; errorCode says why. SESSION_INVALID: it wasn't made for this company and this subjectId, or it is dated in the future. SESSION_EXPIRED: it is more than 8 days old or its secret was replaced; start the conversation's session again and it carries on. SESSION_SUBJECT_MISMATCH: the conversation belongs to another subjectId; start a new one. SESSION_NEEDS_SUBJECT: the session was started without a subjectId, so nobody can be verified in it. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description No tool with this name, or the key may not run it. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description SESSION_RATE_LIMITED: too many new sessions for this person or company. Use one session per conversation. */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description SESSION_CHECK_UNAVAILABLE: the session id can't be checked right now. Nothing was checked, so treat the step as blocked and try again. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
         };
     };
     handleMessage_4: {
@@ -14914,7 +15317,7 @@ export interface operations {
             };
         };
         responses: {
-            /** @description The session id. */
+            /** @description OK */
             200: {
                 headers: {
                     [name: string]: unknown;
@@ -15437,6 +15840,388 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+        };
+    };
+    disclosures: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["FirewallDisclosuresRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FirewallDisclosuresResponse"];
+                };
+            };
+        };
+    };
+    createPassphrase: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["PassphraseCreateRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PassphraseResponse"];
+                };
+            };
+        };
+    };
+    deletePassphrase: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["PassphraseDeleteRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PassphraseResponse"];
+                };
+            };
+        };
+    };
+    passphrases: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["FirewallEmptyRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PassphraseListResponse"];
+                };
+            };
+        };
+    };
+    updatePassphrase: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["PassphraseUpdateRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PassphraseResponse"];
+                };
+            };
+        };
+    };
+    simulation: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["FirewallSimulationGetRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FirewallSimulationResponse"];
+                };
+            };
+        };
+    };
+    totpRemove: {
+        parameters: {
+            query?: never;
+            header?: {
+                "X-Authenticator-Code"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["FirewallTotpRemoveRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FirewallTotpRemoveResponse"];
+                };
+            };
+        };
+    };
+    totpStatus: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["FirewallTotpStatusRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FirewallTotpStatusResponse"];
+                };
+            };
+        };
+    };
+    verificationSettings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["FirewallEmptyRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VerificationSettingsResponse"];
+                };
+            };
+        };
+    };
+    saveVerificationSettings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["VerificationSettingsSaveRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VerificationSettingsResponse"];
+                };
+            };
+        };
+    };
+    voiceUploadLink: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AudioUploadLinkResponse"];
+                };
+            };
+        };
+    };
+    createFirewallConfig: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["FirewallConfigCreateRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FirewallConfigResponse"];
+                };
+            };
+        };
+    };
+    saveFirewallConfig: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["FirewallConfigSaveRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FirewallConfigResponse"];
+                };
+            };
+        };
+    };
+    firewallConfig: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["FirewallConfigWhichRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FirewallConfigResponse"];
+                };
+            };
+        };
+    };
+    firewallConfigs: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["FirewallEmptyRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FirewallConfigListResponse"];
+                };
+            };
+        };
+    };
+    deleteFirewallConfig: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["FirewallConfigWhichRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FirewallConfigDeleteResponse"];
+                };
             };
         };
     };

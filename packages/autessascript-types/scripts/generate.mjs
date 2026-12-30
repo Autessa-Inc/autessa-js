@@ -400,6 +400,12 @@ declare const connector: {
   getAccessToken(connectorId: number): string;
   getMetadata(connectorId: number): string;
   listConnectors(): string;
+  /**
+   * Calls a service through a Custom API connection; Autessa adds the credential. \`requestJson\` is JSON text:
+   * \`{ method, path, query, headers, body, timeoutSeconds }\`. Returns \`{ statusCode, headers, body }\`, or
+   * \`{ error, errorCode, errorMessage }\`.
+   */
+  request(connectorId: string, requestJson: string): string;
 };
 
 /**

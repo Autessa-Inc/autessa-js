@@ -6,7 +6,7 @@ import { mockFetch, noSleep, TEST_KEY } from '../../core/test/mockFetch';
 /** Warnings on the inspect verdict, and an unknown request field is refused. */
 
 const make = (mock: ReturnType<typeof mockFetch>) =>
-  new Firewall(new AutessaClient({ apiKey: TEST_KEY, fetch: mock.fetch, sleep: noSleep }));
+  new Firewall(new AutessaClient({ apiKey: TEST_KEY, fetch: mock.fetch, sleep: noSleep }), { firewallId: 'fw_test' });
 
 const NO_SUBJECT =
   'Unusual-request checks are on, but no subjectId was sent, so each session counts as a new person and nothing is compared. Send your own id for the end user as subjectId.';
@@ -26,10 +26,10 @@ describe('inspect warnings', () => {
 
   it('a response without warnings parses, with warnings undefined, and logs nothing', async () => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
-    const mock = mockFetch([{ json: { action: 'FLAG', enforced: true, reasons: ['PROMPT_INJECTION'] } }, { json: { action: 'ALLOW', warnings: null } }]);
+    const mock = mockFetch([{ json: { action: 'MONITOR', enforced: true, reasons: ['PROMPT_INJECTION'] } }, { json: { action: 'ALLOW', warnings: null } }]);
     const fw = make(mock);
     const v = await fw.checkInput('aafs1.test.signed.1.sig', 'hello');
-    expect(v.action).toBe('FLAG');
+    expect(v.action).toBe('MONITOR');
     expect(v.warnings).toBeUndefined();
     expect((await fw.checkInput('aafs1.test.signed.1.sig', 'hi')).warnings).toBeNull();
     expect(warn).not.toHaveBeenCalled();

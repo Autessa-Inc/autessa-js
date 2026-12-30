@@ -7,7 +7,6 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import {
   Agent,
   App,
-  FIREWALL_POLICY_SETTINGS,
   FirewallPolicy,
   Manager,
   NO_HARNESS_SCOPE,
@@ -75,7 +74,7 @@ describe('Agent shorthand', () => {
 
   it('writes the platform settings from instructions, model, tools, firewall and memory', () => {
     const { manifest } = agentInput(dir, (p, lookup) => {
-      new Agent(p, 'Small', { instructions: 'Be brief.', tools: [lookup], firewall: { policy: { mode: 'ENFORCE' } }, memory: true });
+      new Agent(p, 'Small', { instructions: 'Be brief.', tools: [lookup], firewall: { userInputs: { promptInjection: 'BLOCK' } }, memory: true });
     });
     const helper = manifest.resources.agents.find((a: any) => a.logicalId === 'Helper');
     // The name goes in the agent payload, where the deploy reads it.
@@ -84,8 +83,10 @@ describe('Agent shorthand', () => {
     const small = manifest.resources.agents.find((a: any) => a.logicalId === 'Small');
     expect(small.agent).toMatchObject({ agentInstructions: 'Be brief.', memory: true, agentType: 'SIMPLE' });
     expect(small.agent.model).toBeUndefined();
-    expect(manifest.firewallPolicies).toEqual([{ logicalId: 'SmallFirewall.Small', agent: 'Small', setting: { mode: 'ENFORCE' } }]);
-    expect(manifest.resourceDependencies.Small).toEqual(['Lookup', 'SmallFirewall']);
+    expect(small.firewall).toEqual({ userInputs: { promptInjection: 'BLOCK' } });
+    expect(helper).not.toHaveProperty('firewall');
+    expect(manifest).not.toHaveProperty('firewallPolicies');
+    expect(manifest.resourceDependencies.Small).toEqual(['Lookup']);
   });
 
   it('a key in the agent passthrough wins; model takes a size, a platform name or a slug', () => {
@@ -105,33 +106,16 @@ describe('Agent shorthand', () => {
       .toEqual({ agentType: 'SIMPLE', instructions: 'long', customModel: { modelId: 'acme/x' } });
   });
 
-  it('firewall takes a policy; naming two different policies is refused', () => {
+  it('a tool may come with what this agent may do with it', () => {
     const p = new Project({ name: 'x' });
-    const fp = new FirewallPolicy(p, 'Strict', { policy: { mode: 'ENFORCE' } });
-    expect(new Agent(p, 'A', { firewall: fp }).props.firewallPolicy).toBe(fp);
-    expect(new Agent(p, 'B', { firewall: 'Strict', firewallPolicy: fp }).props.firewallPolicy).toBe('Strict');
-    const other = new FirewallPolicy(p, 'Other', { policy: {} });
-    expect(() => new Agent(p, 'C', { firewall: fp, firewallPolicy: other })).toThrow(/different policies/);
-  });
-
-  it('a firewall setting Autessa does not know is refused at build, not at deploy', () => {
-    const p = new Project({ name: 'x' });
-    expect(() => new FirewallPolicy(p, 'Bad', { policy: { mode: 'ENFORCE', blockPromptInjection: true } }))
-      .toThrow(/"blockPromptInjection" isn't a firewall setting.*injectionThreshold/);
-    expect(() => new Agent(p, 'D', { firewall: { policy: { mode: 'MONITOR', blockPromptInjection: true } } }))
-      .toThrow(/isn't a firewall setting/);
-    const ok = new FirewallPolicy(p, 'Good', {
-      policy: { mode: 'ENFORCE', injectionThreshold: 0.7, rules: [{ id: 'block-injection', conditions: [{ field: 'injection.score', op: 'gte', value: 0.7 }], action: 'BLOCK' }] },
-    });
-    expect(ok.props.policy.injectionThreshold).toBe(0.7);
-  });
-
-  it('knows every firewall setting in the API spec', () => {
-    const spec = JSON.parse(readFileSync(join(__dirname, '../../../openapi/autessa-openapi.json'), 'utf8'));
-    // Both hold ids that mean nothing in another company, so a deploy leaves them out.
-    const notDeployed = ['eventsTableId', 'tools'];
-    const settings = Object.keys(spec.components.schemas.FirewallPolicy.properties).filter((k) => !notDeployed.includes(k));
-    expect([...FIREWALL_POLICY_SETTINGS].sort()).toEqual(settings.sort());
+    const pay = new Tool(p, 'Pay', { tool: { toolConfig: { toolType: 'API_CALL', config: {} } } });
+    new Agent(p, 'A', { tools: [{ tool: pay, permission: 'WAIT_FOR_APPROVAL' }, 'Look', { tool: 'Look2' }] });
+    new Tool(p, 'Look', {});
+    new Tool(p, 'Look2', {});
+    const m = projectToManifest(p, dir).manifest as any;
+    expect(m.resources.agents[0].agent.tools).toEqual([{ toolId: 'Pay', permission: 'WAIT_FOR_APPROVAL' }, { toolId: 'Look' }, { toolId: 'Look2' }]);
+    expect(m.resources.agents[0].toolRefs).toEqual(['Pay', 'Look', 'Look2']);
+    expect(m.resourceDependencies.A).toEqual(['Pay', 'Look', 'Look2']);
   });
 
   it('offline checks flag agents the platform would run badly', () => {
@@ -562,8 +546,9 @@ describe('model mode over HTTP', () => {
       // The agent's entry exactly as the deploy sends it, for the stage, with the stage's variable values.
       expect(seen[0]!.body).toMatchObject({ stage: 'dev', agent: { logicalId: 'OrderHelper', toolRefs: ['Lookup'] }, variables: {} });
       expect(seen[0]!.body.agent.agent.tools).toEqual([{ toolId: 'Lookup' }]);
-      // The agent's firewall setting goes with it, as the project gives it.
-      expect(Object.keys(seen[0]!.body.firewall).length).toBeGreaterThan(0);
+      // The agent's firewall config goes with it, as the project gives it.
+      expect(seen[0]!.body.agent.firewall.userInputs).toEqual({ promptInjection: 'BLOCK' });
+      expect(seen[0]!.body).not.toHaveProperty('firewall');
       expect(seen[1]!.body).toEqual({ message: 'Where is A1001?' });
       expect(seen[2]!.body).toEqual({ message: 'Thanks', conversationId: 'conv_1' });
       expect(seen[3]!.body).toEqual({ conversationId: 'conv_1' });

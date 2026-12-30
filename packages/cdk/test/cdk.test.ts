@@ -10,7 +10,6 @@ import {
   Agent,
   ApiKeyScope,
   App,
-  FirewallPolicy,
   Grant,
   Manager,
   McpServer,
@@ -109,8 +108,7 @@ function sampleProject(dir: string): Project {
   new Type(p, 'Shared', { source: 'types/shared.as' });
   const lookup = new Tool(p, 'LookupOrder', { source: 'tools/lookup-order.as', description: 'Find an order', inputSchema: { type: 'object', properties: { orderId: { type: 'string' } } }, secrets: [secret] });
   const mcp = new McpServer(p, 'Docs', { url: 'https://mcp.example.test', authType: 'BEARER_TOKEN', authSecret: secret });
-  const policy = new FirewallPolicy(p, 'Strict', { policy: { mode: 'ENFORCE' } });
-  const agent = new Agent(p, 'SupportAgent', { agent: { instructions: `Greet with: ${greeting}`, model: model.token }, tools: [lookup], table: faq, mcpServer: mcp, firewallPolicy: policy });
+  const agent = new Agent(p, 'SupportAgent', { agent: { instructions: `Greet with: ${greeting}`, model: model.token }, tools: [lookup], table: faq, mcpServer: mcp });
   const mgr = new Manager(p, 'Desk', { agents: [agent] });
   new Trigger(p, 'OnNewFaq', { table: faq, type: 'ROW_INSERTED', action: { tool: lookup } });
   new ScheduledEvent(p, 'Nightly', { target: mgr, config: { cron: '0 2 * * *', timeZone: 'UTC' } });
@@ -192,12 +190,12 @@ describe('constructs to Manifest v2', () => {
       rowLevelSecurity: [{ table: 'Faq', role: 'SupportTeam', rowPredicate: { column: 'ownerEmail', equals: '{{principal.email}}' }, writeCheck: 'SAME_AS_READ' }],
       apiKeyScopes: [{ logicalId: 'WidgetKey', keyName: 'Website widget', resources: ['SupportAgent'] }],
     });
-    expect(m.firewallPolicies).toEqual([{ logicalId: 'Strict.SupportAgent', agent: 'SupportAgent', setting: { mode: 'ENFORCE' } }]);
+    expect(m).not.toHaveProperty('firewallPolicies');
     expect(m.variables).toEqual({
       greeting: { description: 'First line callers hear', required: true },
       model: { required: false, defaultValue: 'small' },
     });
-    expect(m.resourceDependencies['SupportAgent']).toEqual(['LookupOrder', 'Docs', 'Faq', 'Strict']);
+    expect(m.resourceDependencies['SupportAgent']).toEqual(['LookupOrder', 'Docs', 'Faq']);
     expect(files.map((f) => f.path)).toEqual(['apps/Portal/assets/app.js', 'apps/Portal/index.html', 'tools/lookup-order.as', 'types/shared.as']);
     expect(m.files.find((f: any) => f.path === 'apps/Portal/index.html')).toEqual({ path: 'apps/Portal/index.html', hash: sha(PROJECT_FILES['apps/portal/index.html']), size: 36 });
     expect(warnings.join('\n')).not.toMatch(/Type|PhoneNumber|SecretRef|not deployed yet/);
@@ -209,7 +207,7 @@ describe('constructs to Manifest v2', () => {
     const auth = new SecretRef(p, 'WsAuth', { name: 'ws-auth-token', description: 'Websocket auth' });
     new PhoneNumber(p, 'Sales', {
       number: '+12065550100',
-      routing: { externalAgent: { url: 'wss://agent.example.test/ws', mode: 'AUDIO', authSecret: auth, firewall: true, redactAfterCall: true } },
+      routing: { externalAgent: { url: 'wss://agent.example.test/ws', mode: 'AUDIO', authSecret: auth, firewallId: 'fw_shop', redactAfterCall: true } },
       voice: 'alloy',
     });
     new PhoneNumber(p, 'Texts', { requirement: { areaCode: '425', capabilities: ['SMS'] } });
@@ -220,7 +218,7 @@ describe('constructs to Manifest v2', () => {
       {
         logicalId: 'Sales',
         number: '+12065550100',
-        routing: { externalAgent: { url: 'wss://agent.example.test/ws', mode: 'AUDIO', firewall: true, redactAfterCall: true, authSecretRef: 'WsAuth' } },
+        routing: { externalAgent: { url: 'wss://agent.example.test/ws', mode: 'AUDIO', firewallId: 'fw_shop', redactAfterCall: true, authSecretRef: 'WsAuth' } },
         voice: 'alloy',
       },
       { logicalId: 'Texts', requirement: { country: 'US', areaCode: '425', capabilities: ['SMS'] } },
@@ -595,6 +593,25 @@ describe('diff: a permission left as it is', () => {
   });
 });
 
+describe('diff: taken out of the project without --prune', () => {
+  const preview = {
+    changes: [
+      { logicalId: 'ShopBot', kind: 'externalAgents', action: 'NOOP', note: 'Removed from the project; kept because prune is off.' },
+      { logicalId: 'Faq', kind: 'tables', action: 'NOOP' },
+    ],
+  } as PreviewResponse;
+
+  it('is named, with the flag that deletes it', () => {
+    for (const text of [renderDiff('dev', 't', preview), renderDiffMarkdown('dev', 't', preview)]) {
+      expect(text).toContain('No changes.');
+      expect(text).toContain('still in Autessa. deploy deletes them only with --prune');
+      expect(text).toContain('ShopBot');
+      expect(text).not.toContain('Faq');
+    }
+    expect(renderDiff('dev', 't', { changes: [] })).not.toContain('--prune');
+  });
+});
+
 describe('diff: WILL PURCHASE', () => {
   const buying: PreviewResponse = {
     costBearing: true,
@@ -821,6 +838,9 @@ resources:
     // Without changes on the finished deployment, the preview's are used; nothing changed means nothing to publish.
     expect(agentsToRepublish({ resources: { agents: [{ logicalId: 'A', toolRefs: ['T'] }] } }, [{ logicalId: 'T', kind: 'tools', action: 'NOOP' }])).toEqual([]);
     expect(agentsToRepublish({ resources: { agents: [{ logicalId: 'A', toolRefs: ['T'] }] } }, [{ logicalId: 'T', kind: 'Tool', action: 'UPDATE' }])).toEqual(['A']);
+    // An agent this deploy made was never published.
+    const first = [{ logicalId: 'T', kind: 'tools', action: 'CREATE' as const }, { logicalId: 'A', kind: 'agents', action: 'CREATE' as const }];
+    expect(agentsToRepublish({ resources: { agents: [{ logicalId: 'A', toolRefs: ['T'] }] } }, first)).toEqual([]);
   });
 
   it('deploy says where it comes from: the command line, or a GitHub run with its repo, commit and link', async () => {
@@ -1064,7 +1084,7 @@ describe('CLI', () => {
   it('help, version, usage errors', async () => {
     const a = io('.');
     expect(await runCli(['--version'], a.io)).toBe(0);
-    expect(a.out[0]).toBe('0.4.2');
+    expect(a.out[0]).toBe('0.5.0');
     expect(await runCli([], a.io)).toBe(2);
     expect(await runCli(['help'], a.io)).toBe(0);
     expect(await runCli(['nope'], a.io)).toBe(2);

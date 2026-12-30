@@ -6,11 +6,11 @@ import { mockFetch, noSleep, TEST_KEY } from '../../core/test/mockFetch';
 /** The approval ID on a held call, and the TOOL_WITHHELD and APPROVAL_REJECTED reasons, pass through to the caller. */
 
 const make = (mock: ReturnType<typeof mockFetch>) =>
-  new Firewall(new AutessaClient({ apiKey: TEST_KEY, fetch: mock.fetch, sleep: noSleep }));
+  new Firewall(new AutessaClient({ apiKey: TEST_KEY, fetch: mock.fetch, sleep: noSleep }), { firewallId: 'fw_test' });
 
 describe('inspect reasons and approval ID', () => {
   it('REQUIRE_APPROVAL: eventId (the approval ID) passes through unchanged on each check (keeping it stable on retry is up to the server)', async () => {
-    const held = { action: 'REQUIRE_APPROVAL', enforced: true, reasons: ['EXFIL_HOST'], eventId: 'evt_approval_1' };
+    const held = { action: 'WAIT_FOR_APPROVAL', enforced: true, reasons: ['EXFIL_HOST'], eventId: 'evt_approval_1' };
     const mock = mockFetch([{ json: held }, { json: held }]);
     const fw = make(mock);
     const first = await fw.checkToolCall('aafs1.test.signed.1.sig', 'send_email', { to: 'a@example.test' });
@@ -38,7 +38,7 @@ describe('inspect reasons and approval ID', () => {
     const reasons = ['SENSITIVE_DATA_OUT', 'A_REASON_ADDED_LATER'];
     const findings = reasons.map((code) => ({ code }));
     const fw = make(mockFetch([
-      { json: { action: 'FLAG', enforced: true, reasons, findings } },
+      { json: { action: 'MONITOR', enforced: true, reasons, findings } },
       { json: { action: 'BLOCK', enforced: true, reasons, findings } },
     ]));
     const flagged = await fw.checkToolCall('aafs1.test.signed.1.sig', 'post_message', {});

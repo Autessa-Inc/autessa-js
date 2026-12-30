@@ -29,6 +29,21 @@ describe('Agents', () => {
     });
   });
 
+  it('says who uses the agent when the conversation starts, and only then', async () => {
+    const mock = mockFetch(['cv_1', 'cv_2', 'cv_3', 'cv_4', 'cv_5'].flatMap((conversationId, n) => (n === 0 ? [{ json: { conversationId } }, { json: text('Hi.') }] : [{ json: { conversationId } }])));
+    const a = make(mock);
+    await a.start({ agentId: 'ag_1', message: 'hi', subjectId: 'customer-42', externalId: 'ticket-9' });
+    await a.create('ag_1', { subjectId: 'customer-42' });
+    await a.conversation('ag_1', { subjectId: 'customer-42' });
+    await a.create('ag_1');
+    await a.create('ag_1', { subjectId: undefined });
+    const [first, turn, ...rest] = mock.calls.map((c) => c.body as Record<string, unknown>);
+    expect(first).toEqual({ agentId: 'ag_1', subjectId: 'customer-42' });
+    expect(turn).not.toHaveProperty('subjectId');
+    expect(turn!.environmentVariables).toEqual({ externalId: 'ticket-9' });
+    expect(rest).toEqual([first, first, { agentId: 'ag_1' }, { agentId: 'ag_1' }]);
+  });
+
   it('send joins every TEXT part, and remembers the agent of a started conversation', async () => {
     const mock = mockFetch([
       { json: { conversationId: 'cv_2' } },
@@ -44,6 +59,13 @@ describe('Agents', () => {
     expect(r.reply).toBe('Done.');
     expect((mock.calls[2]!.body as any).executionOutputMode).toBe('TEXT');
     expect(mock.calls[2]!.url.searchParams.get('resourceId')).toBe('ag_2');
+  });
+
+  it('says when the firewall blocked the message, or a call waits for a company admin', async () => {
+    const firewall = { messageBlocked: true, waitingForApproval: [{ eventId: 'ev_1', toolName: 'refund', since: '2026-12-28T10:00:00Z' }] };
+    const r = await make(mockFetch([{ json: { ...text('Sorry.'), firewall } }])).send('cv_1', 'hi', {}, 'ag_1');
+    expect(r.firewall).toEqual(firewall);
+    expect(await make(mockFetch([{ json: text('Hi.') }])).send('cv_1', 'hi', {}, 'ag_1')).not.toHaveProperty('firewall');
   });
 
   it('a conversation it did not start needs the agentId', async () => {

@@ -48,7 +48,7 @@ Expected output:
 ## Use your own agent
 
 ```ts
-await phone.connectExternalAgent({ numberId: number.numberId, url: 'wss://agent.example.com/calls', mode: 'TEXT', firewall: true, redactAfterCall: true });
+await phone.connectExternalAgent({ numberId: number.numberId, url: 'wss://agent.example.com/calls', mode: 'TEXT', firewallId: 'fw_...', redactAfterCall: true });
 ```
 
 | Mode | Autessa does | Your server receives | Your server sends |

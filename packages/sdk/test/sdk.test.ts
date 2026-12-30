@@ -8,7 +8,7 @@ import { mockFetch, noSleep, TEST_KEY } from '../../core/test/mockFetch';
 
 describe('@autessa/sdk', () => {
   it('exports every feature class at the top level, the same objects as the feature packages', () => {
-    for (const name of ['Firewall', 'Redact', 'Rag', 'Drive', 'Messaging', 'Phone', 'Evals', 'Approvals', 'AutessaCards', 'CardDetails', 'Bank', 'Payments', 'Agents', 'Conversation', 'Synth', 'AutessaClient', 'AutessaError', 'stops', 'withheldToolNames', 'keyHintFor']) {
+    for (const name of ['Firewall', 'Redact', 'Rag', 'Drive', 'Messaging', 'Phone', 'Evals', 'Approvals', 'AutessaCards', 'CardDetails', 'Bank', 'Payments', 'Connectors', 'Agents', 'Conversation', 'Synth', 'AutessaClient', 'AutessaError', 'stops', 'withheldToolNames', 'keyHintFor']) {
       expect(typeof (sdk as Record<string, unknown>)[name], name).toBe('function');
     }
     expect(sdk.Firewall).toBe(firewallPkg.Firewall);
@@ -19,7 +19,7 @@ describe('@autessa/sdk', () => {
   });
 
   it('exports each feature as a namespace', () => {
-    for (const ns of ['core', 'firewall', 'redact', 'rag', 'messaging', 'phone', 'evals', 'approvals', 'cards', 'bank', 'agents', 'synth']) {
+    for (const ns of ['core', 'firewall', 'redact', 'rag', 'messaging', 'phone', 'evals', 'approvals', 'cards', 'bank', 'connectors', 'agents', 'synth']) {
       expect(typeof (sdk as Record<string, unknown>)[ns], ns).toBe('object');
     }
     expect(sdk.firewall.stops).toBe(firewallPkg.stops);
@@ -29,9 +29,9 @@ describe('@autessa/sdk', () => {
   });
 
   it('features share one client', async () => {
-    const mock = mockFetch([{ json: { action: 'FLAG', enforced: true } }]);
+    const mock = mockFetch([{ json: { action: 'MONITOR', enforced: false } }]);
     const client = new sdk.AutessaClient({ apiKey: TEST_KEY, fetch: mock.fetch, sleep: noSleep });
-    const verdict = await new sdk.Firewall(client).checkInput('aafs1.test.signed.1.sig', 'hello');
+    const verdict = await new sdk.Firewall(client, { firewallId: 'fw_test' }).checkInput('aafs1.test.signed.1.sig', 'hello');
     expect(sdk.stops(verdict)).toBe(false);
     expect(new sdk.Redact(client).client.hasApiKey).toBe(true);
   });

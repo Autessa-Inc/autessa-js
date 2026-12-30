@@ -18,10 +18,12 @@ Install: `npm install @autessa/sdk` (every feature), one feature such as `npm in
 - packages/rag/README.md
 - packages/messaging/README.md
 - packages/phone/README.md
+- packages/webinars/README.md
 - packages/evals/README.md
 - packages/approvals/README.md
 - packages/cards/README.md
 - packages/bank/README.md
+- packages/connectors/README.md
 - packages/agents/README.md
 - packages/synth/README.md
 - packages/sdk/README.md
@@ -36,7 +38,9 @@ Install: `npm install @autessa/sdk` (every feature), one feature such as `npm in
 - Extra headers for a proxy or gateway in front of the API: AUTESSA_EXTRA_HEADERS, a JSON object of names to values, or the client's `headers` option.
 - Agent Cards (@autessa/cards): give a model only modelSummary(request) or the adapters' card tools; cardDetails() is for checkout code only and never goes to a model or a log.
 - Bank accounts (@autessa/bank, scripts' bank.* and payments.*): a bank connection is a normal connector. People connect banks only on the Connectors tab; no SDK, CLI or script can link a bank or read its token. A caller uses the connections shared with its person, its app (connector.shareWithApp) or the company, the same rule as connector.getAuth; anything else answers CONNECTOR_NOT_FOUND. Scripts find connections with connector.listConnectors() and apps with Bank.list(). Full account numbers (bank.authNumbers) and moving money (payments.*) are script calls, never API calls.
-- Until your company has a firewall policy, the firewall checks nothing: the action is ALLOW and `warnings` says so. Give every check your own conversation id (8 bytes or more, not a placeholder) and follow `decide(verdict)`.
+- Connectors (@autessa/connectors, scripts' connector.request): connect any service with an API. A setup says how to connect and may carry custom logic; a connection is made with it. Both are private until shared. Call the service with connectors.request(connectorId, {path}); never handle the token yourself.
+- Firewall (@autessa/firewall): every check needs the external agent's firewallId (AUTESSA_FIREWALL_ID, or `new Firewall(client, { firewallId })`), your own conversation id (8 bytes or more, not a placeholder) and the person's subjectId from your server, never from the model or the browser. Follow `decide(verdict)`; anything unknown stops. For tool calls use `runTool`, which checks the call, asks the person to verify, runs the tool once with the arguments it may have, and checks the result. A new firewall config only records (MONITOR).
+- Firewall in the CDK (@autessa/cdk): each agent has its own config, `firewall` on the Agent, for example `{ userInputs: { promptInjection: 'BLOCK' } }`. `new ExternalAgent(project, 'VoiceBot', { firewall })` is an agent in your own app; its firewallId is `{{ref:VoiceBot}}`. `permission` goes next to a tool in the agent's `tools`; `authGate`, `disclosure` and `toolCallChecks` on the Tool; company-wide verification in `CompanyFirewallSettings`. FirewallPolicy is gone. A passphrase is only named, never written in a project.
 
 ## Related
 - All Autessa open source: https://autessa-inc.github.io/ (llms.txt: https://autessa-inc.github.io/llms.txt)

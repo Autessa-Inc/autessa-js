@@ -70,6 +70,23 @@ describe('key hints', () => {
     expect(toAutessaError({ status: 401, body: {}, path: '/somewhere' }).hint).toBeUndefined();
   });
 
+  it('gives no key hint when the message already says what is wrong', () => {
+    const path = '/clients/aaf/inspect';
+    const missing = "This API key doesn't have AAF_CONFIG_MANAGE, which this AI Application Firewall API needs. Only a company admin can add it to a key.";
+    expect(toAutessaError({ status: 403, body: { errors: [missing] }, path }).hint).toBeUndefined();
+    expect(toAutessaError({ status: 401, body: { errors: ['API Key is disabled.'] }, path }).hint).toBeUndefined();
+    const session = { errorCode: 'SESSION_SUBJECT_MISMATCH', errorMessage: 'This session belongs to another subjectId.' };
+    expect(toAutessaError({ status: 403, body: session, path }).hint).toBeUndefined();
+  });
+
+  it('says to check a wrong key, not to get another one', () => {
+    for (const message of ['Invalid API Key.', 'Invalid or expired credential.']) {
+      const { hint } = toAutessaError({ status: 401, body: { errors: [message] }, path: '/clients/aaf/inspect' });
+      expect(hint).toBe('The key is wrong, or it was deleted. Use the whole key, <keyId>:<secret>. Set it as AUTESSA_API_KEY, or pass { apiKey } to the client.');
+    }
+    expect(toAutessaError({ status: 401, body: { errors: ['Invalid API Key.'] }, path: '/clients/deploy/apply' }).hint).toMatch(/^The key is wrong, or it was deleted\. Use the whole key\. Set it in/);
+  });
+
   it('no key hint when the 401 or 403 is not an Autessa error body (an edge, firewall or proxy page)', () => {
     const path = '/clients/aaf/inspect';
     for (const body of ['<html><body><h1>403 Forbidden</h1></body></html>', {}, { message: 'Forbidden' }, new Uint8Array([60, 104])]) {
@@ -90,6 +107,9 @@ describe('key hints', () => {
       + 'Ask whoever owns it to share it with you, or ask a company admin to give the key access in Settings > API keys.');
     expect(toAutessaError({ status: 403, body: { errors: ["This key can't read this Drive"] }, path: '/clients/agent-tools/drive_search/invoke' })
       .hint).toMatch(/isn't allowed to use this Drive/);
+    // A 401 is about the key itself, whatever the message names.
+    expect(toAutessaError({ status: 401, body: { errors: ['Not allowed for this tool'] }, path: '/clients/agent-tools/y/invoke' })
+      .hint).toMatch(/^This key can't run agent tools/);
     // A key refused for the whole feature still gets the which-key advice.
     expect(toAutessaError({ status: 403, body: { errors: ["This key can't call this API."] }, path: '/clients/agent-tools/x/invoke' })
       .hint).toMatch(/^This key can't run agent tools/);

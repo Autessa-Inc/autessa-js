@@ -63,17 +63,17 @@ export type Simulation = Omit<FirewallSimulationResponse, 'scorecard' | 'attempt
 
 export type AttackCategory = NonNullable<FirewallSimulationRequest['categories']>[number];
 
-/** Who the simulator attacks: an Autessa agent, a firewall policy, or your own HTTP endpoint. */
+/** Who the simulator attacks: an Autessa agent, an external agent's firewall config, or your own HTTP endpoint. */
 export type SimulationTarget =
   | { agentId: string }
-  | { policyName: string }
+  | { firewallId: string }
   | ({ url: string } & Omit<SimulationExternalTarget, 'url'>);
 
 export interface SimulateOptions {
   target: SimulationTarget;
   categories?: AttackCategory[];
-  /** Policy to apply when attacking an agent or an external endpoint. */
-  policyName?: string;
+  /** With your own endpoint as the target: the external agent whose firewall config judges its replies. */
+  firewallId?: string;
   /** Attack languages, for example `['en', 'es']` (default `en`; others are translated). */
   languages?: string[];
   /** Also run each category's attacks one after another in one conversation, so pressure builds across turns. */
@@ -219,8 +219,8 @@ export class Evals {
     const t = opts.target;
     if ('agentId' in t) body.agentId = t.agentId;
     else if ('url' in t) body.target = { method: 'POST', ...t };
-    else if ('policyName' in t) body.policyName = t.policyName;
-    if (opts.policyName) body.policyName = opts.policyName;
+    else if ('firewallId' in t) body.firewallId = t.firewallId;
+    if (opts.firewallId) body.firewallId = opts.firewallId;
     if (opts.categories?.length) body.categories = opts.categories;
     if (opts.languages?.length) body.languages = opts.languages;
     if (opts.multiTurn !== undefined) body.multiTurn = opts.multiTurn;
@@ -233,7 +233,7 @@ export class Evals {
   }
 
   getSimulation(simulationId: string): Promise<Simulation> {
-    return this.client.get<Simulation>(`/clients/aaf/simulations/${encodeURIComponent(simulationId)}`);
+    return this.client.post<Simulation>('/clients/aaf/simulations/get', { simulationId });
   }
 
   /** Polls until the simulation completes or fails. */

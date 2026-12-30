@@ -3,15 +3,18 @@
  *
  *   npm run generate
  *
- * Writes four files:
+ * Writes, in packages/core/src/generated:
  *   openapi.ts     raw `paths` / `components` types from openapi-typescript
  *   models.ts      one named type alias per schema (FirewallInspectRequest, RedactItem, ...)
  *   operations.ts  every operation (id, method, path), used by the coverage test
+ *   firewallActions.ts  what the firewall SDK does with each answer
+ * and packages/cdk/src/harness/core/firewall-settings.json: every firewall setting a project can have, for the CDK's checks.
  */
 import openapiTS, { astToString } from 'openapi-typescript';
 import { readFileSync, writeFileSync, mkdirSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
+import { firewallSettings } from './firewall-settings';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 const specPath = join(root, 'openapi', 'autessa-openapi.json');
@@ -107,6 +110,7 @@ export const FIREWALL_ACTION_TEXTS: Readonly<Record<string, string>> = ${JSON.st
 export const FIREWALL_ACTION_TABLE: Readonly<Record<string, Readonly<Record<string, FirewallActionTableCell>>>> = ${JSON.stringify(phases, null, 2)};
 `,
   );
+  writeFileSync(join(root, 'packages', 'cdk', 'src', 'harness', 'core', 'firewall-settings.json'), firewallSettings(spec.components.schemas));
   console.log(`Generated ${names.length} models and ${ops.length} operations into ${outDir}`);
 }
 

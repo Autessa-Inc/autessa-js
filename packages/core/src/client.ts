@@ -73,7 +73,10 @@ export interface RequestOptions {
   /** Explicit `?resourceId=`. Added automatically for table, drive and agent paths. */
   resourceId?: string;
   signal?: AbortSignal;
+  /** The longest one attempt may take. */
   timeoutMs?: number;
+  /** The longest the whole request may take, retries and the waits between them included. Default: no such limit. */
+  totalTimeoutMs?: number;
   maxAttempts?: number;
   /**
    * How to read a successful response. Default `json` (empty bodies become `{}`).
@@ -243,13 +246,16 @@ export class AutessaClient {
       Object.keys(headers).some((h) => h.toLowerCase() === 'idempotency-key');
 
     const maxAttempts = Math.max(1, opts.maxAttempts ?? this.maxAttempts);
-    const timeoutMs = opts.timeoutMs ?? this.timeoutMs;
+    const ends = opts.totalTimeoutMs === undefined ? Infinity : Date.now() + opts.totalTimeoutMs;
+    /** Whether there is time left to try again after waiting this long. */
+    const leaves = (waitMs: number): boolean => Date.now() + waitMs < ends;
 
     for (let attempt = 1; ; attempt++) {
       const controller = new AbortController();
       const onAbort = (): void => controller.abort(opts.signal?.reason);
       opts.signal?.addEventListener('abort', onAbort, { once: true });
       let timedOut = false;
+      const timeoutMs = Math.max(0, Math.min(opts.timeoutMs ?? this.timeoutMs, ends - Date.now()));
       const timer = setTimeout(() => {
         timedOut = true;
         controller.abort();
@@ -277,16 +283,16 @@ export class AutessaClient {
         clearTimeout(timer);
         opts.signal?.removeEventListener('abort', onAbort);
         if (opts.signal?.aborted) throw err;
-        const canRetry = retrySafe && attempt < maxAttempts;
-        if (canRetry) {
-          await this.sleepImpl(this.backoff(attempt), opts.signal);
+        const wait = this.backoff(attempt);
+        if (retrySafe && attempt < maxAttempts && leaves(wait)) {
+          await this.sleepImpl(wait, opts.signal);
           continue;
         }
         if (timedOut) {
           throw new TimeoutError({
             status: 0,
             code: 'timeout',
-            message: `Request timed out after ${timeoutMs} ms (${method} ${opts.path}).`,
+            message: `Request timed out after ${opts.totalTimeoutMs ?? timeoutMs} ms (${method} ${opts.path}).`,
           });
         }
         throw new ConnectionError({
@@ -322,8 +328,8 @@ export class AutessaClient {
       }
 
       const retryAfterMs = parseRetryAfter(res.headers.get('retry-after'));
-      if (RETRY_STATUSES.has(res.status) && retrySafe && attempt < maxAttempts) {
-        const wait = retryAfterMs !== undefined ? Math.min(retryAfterMs, MAX_RETRY_AFTER_MS) : this.backoff(attempt);
+      const wait = retryAfterMs !== undefined ? Math.min(retryAfterMs, MAX_RETRY_AFTER_MS) : this.backoff(attempt);
+      if (RETRY_STATUSES.has(res.status) && retrySafe && attempt < maxAttempts && leaves(wait)) {
         await this.sleepImpl(wait, opts.signal);
         continue;
       }

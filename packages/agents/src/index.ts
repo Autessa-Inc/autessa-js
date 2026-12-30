@@ -2,6 +2,7 @@ import {
   AutessaError,
   BudgetError,
   BUDGET_HINT,
+  type AgentFirewallNotes,
   type AutessaClient,
   type ClientLike,
   resolveClient,
@@ -24,7 +25,18 @@ export interface AgentOutput {
   [k: string]: unknown;
 }
 
-export interface StartOptions {
+export interface CreateOptions {
+  /**
+   * Your own ID for the person who uses the agent, at most 200 characters. They then stay the same person in all their
+   * conversations: they can verify with the authenticator app they set up under this ID, and wrong answers, lockouts and
+   * limits for each person count for them. Without it, each conversation counts by itself. It can't change later in the
+   * conversation. Send it only from your own server, with an API key that isn't allowed on any website: anything else is
+   * refused (400). Not the same as `externalId`, which only reaches the agent's tools.
+   */
+  subjectId?: string;
+}
+
+export interface StartOptions extends CreateOptions {
   /** The deployed agent's id. Your key must be allowed to use it. */
   agentId: string;
   /** The first user message. */
@@ -57,6 +69,8 @@ export interface AgentReply {
   responseId?: string;
   /** Set when the agent asks the caller to verify themselves before a tool runs. */
   authChallengeRequest?: { challengeId?: string; methods?: string[]; prompt?: string; masked?: boolean; toolDisplayName?: string };
+  /** What the agent's firewall did that the reply doesn't show: it blocked the message, or a tool call waits for a company admin. */
+  firewall?: AgentFirewallNotes;
   /** The full response, for fields this package doesn't name. */
   raw: Record<string, unknown>;
 }
@@ -108,6 +122,7 @@ function replyOf(conversationId: string, body: Json): AgentReply {
     ...pick('agentInvocationId'),
     ...pick('responseId'),
     ...pick('authChallengeRequest'),
+    ...pick('firewall'),
     raw: body,
   };
 }
@@ -119,7 +134,7 @@ function replyOf(conversationId: string, body: Json): AgentReply {
  *   const { conversationId, reply } = await agents.start({ agentId: 'ag_123', message: 'Where is order 1042?' });
  *   const next = await agents.send(conversationId, 'Thanks. Can I change the address?');
  *
- * The agent's own firewall policy applies on the server.
+ * The agent's own firewall applies on the server.
  */
 export class Agents {
   readonly client: AutessaClient;
@@ -147,9 +162,10 @@ export class Agents {
     return this.client.request<Json>({ method: 'POST', path, body: { agentId, ...body }, resourceId: agentId }).then((b) => check(b ?? {}, what));
   }
 
-  /** Opens a conversation with no turn yet. Returns its id. */
-  async create(agentId: string): Promise<string> {
-    const body = await this.post('/clients/agents/execute-create', agentId, {}, 'Could not start the conversation');
+  /** Opens a conversation with no turn yet. Returns its id. `subjectId` says who uses the agent. */
+  async create(agentId: string, options: CreateOptions = {}): Promise<string> {
+    const { subjectId } = options;
+    const body = await this.post('/clients/agents/execute-create', agentId, subjectId ? { subjectId } : {}, 'Could not start the conversation');
     const id = body['conversationId'];
     if (typeof id !== 'string' || !id) throw new AutessaError({ status: 200, code: 'invalid_response', message: 'execute-create did not return a conversationId.' });
     this.agentOf.set(id, agentId);
@@ -158,7 +174,7 @@ export class Agents {
 
   /** Starts a conversation and sends the first message. */
   async start(opts: StartOptions): Promise<AgentReply> {
-    const conversationId = await this.create(opts.agentId);
+    const conversationId = await this.create(opts.agentId, opts);
     const env: Record<string, string> = {};
     for (const [k, v] of Object.entries(opts.metadata ?? {})) env[k] = String(v);
     if (opts.externalId !== undefined) env['externalId'] = opts.externalId;
@@ -234,8 +250,8 @@ export class Agents {
   }
 
   /** A conversation you can keep sending to: `const c = await agents.conversation(agentId); await c.send('Hi')`. */
-  async conversation(agentId: string): Promise<Conversation> {
-    return new Conversation(this, agentId, await this.create(agentId));
+  async conversation(agentId: string, options: CreateOptions = {}): Promise<Conversation> {
+    return new Conversation(this, agentId, await this.create(agentId, options));
   }
 }
 

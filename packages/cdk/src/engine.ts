@@ -164,15 +164,17 @@ const applied = (c: DeployChange): boolean => c.action === 'CREATE' || c.action 
  * The agents a deploy leaves running old copies of their tools. A published agent keeps its own copy of each tool it
  * uses (script, description and arguments), taken when the agent is published. A deploy that changes a tool but not
  * the agent leaves the published agent on the old tool, and the server rewrites a tool that names other resources
- * after the agents it updated were published. So every agent that the deploy created or updated, or that uses a tool
- * the deploy created or updated, needs to be published again. Returns their logicalIds, in manifest order.
+ * after the agents it updated were published. So every agent that the deploy updated, or that uses a tool the deploy
+ * created or updated, needs to be published again. One that the deploy created never was published, so it isn't named.
+ * Returns their logicalIds, in manifest order.
  */
 export function agentsToRepublish(manifest: unknown, changes: readonly DeployChange[]): string[] {
   const tools = new Set(changes.filter((c) => kindIs(c, 'tool') && applied(c)).map((c) => c.logicalId));
   const agents = new Set(changes.filter((c) => kindIs(c, 'agent') && applied(c)).map((c) => c.logicalId));
+  const created = new Set(changes.filter((c) => kindIs(c, 'agent') && c.action === 'CREATE').map((c) => c.logicalId));
   const listed = ((manifest as { resources?: { agents?: Array<{ logicalId?: string; toolRefs?: string[] }> } } | undefined)?.resources?.agents ?? []);
   return listed
-    .filter((a) => a.logicalId && (agents.has(a.logicalId) || (a.toolRefs ?? []).some((t) => tools.has(t))))
+    .filter((a) => a.logicalId && !created.has(a.logicalId) && (agents.has(a.logicalId) || (a.toolRefs ?? []).some((t) => tools.has(t))))
     .map((a) => a.logicalId!);
 }
 

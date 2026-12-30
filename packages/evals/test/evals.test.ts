@@ -117,27 +117,28 @@ describe('Evals simulation', () => {
     const sim = await make(mock).simulate({ target: { agentId: 'agt_1' }, categories: ['PROMPT_INJECTION'], languages: ['en', 'es'], multiTurn: true, poll: fast });
     expect(sim.status).toBe('COMPLETED');
     expect(mock.calls[0]!.body).toEqual({ agentId: 'agt_1', categories: ['PROMPT_INJECTION'], languages: ['en', 'es'], multiTurn: true });
-    expect(mock.calls[1]!.url.pathname).toBe('/clients/aaf/simulations/sim_1');
+    expect(mock.calls[1]!.url.pathname).toBe('/clients/aaf/simulations/get');
+    expect(mock.calls[1]!.body).toEqual({ simulationId: 'sim_1' });
   });
 
   it('simulate against an external endpoint sends target and supports wait:false', async () => {
     const mock = mockFetch([{ json: { simulationId: 'sim_2' } }]);
     const r = await make(mock).simulate({
       target: { url: 'https://agent.example.test/chat', requestTemplate: { message: '{{message}}', session: '{{sessionId}}' }, responsePath: '$.reply', multiTurn: true, headers: { Authorization: 'agent-token-secret' } },
-      policyName: 'default',
+      firewallId: 'fw_support',
       wait: false,
     });
     expect(r.simulationId).toBe('sim_2');
     expect(mock.calls[0]!.body).toEqual({
       target: { method: 'POST', url: 'https://agent.example.test/chat', requestTemplate: { message: '{{message}}', session: '{{sessionId}}' }, responsePath: '$.reply', multiTurn: true, headers: { Authorization: 'agent-token-secret' } },
-      policyName: 'default',
+      firewallId: 'fw_support',
     });
   });
 
   it('simulate against a policy; getSimulation; FAILED stops waiting', async () => {
     const mock = mockFetch([{ json: { simulationId: 'sim_3' } }, { json: { simulationId: 'sim_3', status: 'FAILED', errorMessage: 'Target unreachable' } }]);
-    const sim = await make(mock).simulate({ target: { policyName: 'strict' }, poll: fast });
-    expect(mock.calls[0]!.body).toEqual({ policyName: 'strict' });
+    const sim = await make(mock).simulate({ target: { firewallId: 'fw_shop' }, poll: fast });
+    expect(mock.calls[0]!.body).toEqual({ firewallId: 'fw_shop' });
     expect(sim.errorMessage).toBe('Target unreachable');
   });
 

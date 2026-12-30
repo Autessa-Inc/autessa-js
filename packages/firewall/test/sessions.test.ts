@@ -77,7 +77,7 @@ describe('sessions', () => {
   const server = (inspect: (c: RecordedCall) => MockResponse = () => ({ json: { action: 'ALLOW', enforced: true } }), start: (c: RecordedCall) => MockResponse = started) => {
     starts = 0;
     const mock = mockFetch((c) => (c.url.pathname.endsWith('/session/start') ? start(c) : inspect(c)));
-    const firewall = (options = {}) => new Firewall(new AutessaClient({ apiKey: TEST_KEY, fetch: mock.fetch, sleep: noSleep, maxAttempts: 1 }), options);
+    const firewall = (options = {}) => new Firewall(new AutessaClient({ apiKey: TEST_KEY, fetch: mock.fetch, sleep: noSleep, maxAttempts: 1 }), { firewallId: 'fw_test', ...options });
     const of = (path: string) => mock.calls.filter((c) => c.url.pathname.endsWith(path)).map((c) => c.body as Record<string, unknown>);
     return { firewall, starts: () => of('/session/start'), inspects: () => of('/inspect'), of };
   };
@@ -126,19 +126,20 @@ describe('sessions', () => {
   });
 
   it('renews shortly before the end, and keeps the old id while Autessa cannot be reached', async () => {
-    let down = false;
-    const s = server(undefined, () => (down ? { error: new Error('down') } : started()));
+    let down: MockResponse | undefined;
+    const s = server(undefined, () => down ?? started());
     const fw = s.firewall({ sessions: { environment: 'SANDBOX' } });
     const id = async () => fw.sessions.get('support-chat-1');
     expect(await id()).toBe('aafs1.k.1.1.s');
     vi.setSystemTime(Date.now() + 7 * DAY);
     expect(await id()).toBe('aafs1.k.1.1.s');
     vi.setSystemTime(Date.now() + DAY - 30 * 60 * 1000);
-    down = true;
-    expect(await id()).toBe('aafs1.k.1.1.s');
-    down = false;
+    for (down of [{ error: new Error('down') }, { status: 429, json: { errorCode: 'SESSION_RATE_LIMITED', errors: ['Too many'] } }]) {
+      expect(await id()).toBe('aafs1.k.1.1.s');
+    }
+    down = undefined;
     expect(await id()).toBe('aafs1.k.2.1.s');
-    down = true;
+    down = { error: new Error('down') };
     vi.setSystemTime(Date.now() + 9 * DAY);
     await expect(id()).rejects.toBeInstanceOf(ConnectionError);
     expect(s.starts()[0]).toEqual({ conversationId: 'support-chat-1', environment: 'SANDBOX' });
@@ -205,7 +206,7 @@ describe('sessions', () => {
       if (path.endsWith('/session/start')) await slow;
       return Response.json(path.endsWith('/session/start') ? { sessionId: 'aafs1.k.1.1.s' } : { action: 'ALLOW', enforced: true });
     };
-    const fw = new Firewall(new AutessaClient({ apiKey: TEST_KEY, fetch: fetch as typeof globalThis.fetch, maxAttempts: 1 }));
+    const fw = new Firewall(new AutessaClient({ apiKey: TEST_KEY, fetch: fetch as typeof globalThis.fetch, maxAttempts: 1 }), { firewallId: 'fw_test' });
     const stop = new AbortController();
     const check = fw.checkInput('support-chat-1', 'x', { signal: stop.signal }).catch((e: unknown) => e);
     stop.abort(new DOMException('too slow', 'TimeoutError'));

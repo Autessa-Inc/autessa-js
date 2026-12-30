@@ -1,5 +1,5 @@
 import { AutessaError, VERSION } from '@autessa/core';
-import { renderDiff, renderRemoval } from './diff';
+import { renderDiff, renderOutcome, renderRemoval } from './diff';
 import { resolve } from 'node:path';
 import { formatToolCall, openChat, openDeployedChat, ChatSetupError, HARNESS_AGENT_NAME, type DeployedTurn } from './harness/chat';
 import type { ModelMode } from './harness/core';
@@ -367,6 +367,8 @@ export async function runCli(argv: string[], io: CliIo): Promise<number> {
           const st = r.deployment.status;
           if (st !== 'SUCCEEDED') ok = false;
           if (!json) io.out(`\n${r.target.label}: deployment ${r.deployment.deploymentId} ${st}${r.deployment.error ? `: ${r.deployment.error}` : ''}\n`);
+          const outcome = json ? [] : renderOutcome(r.deployment, r.preview);
+          if (outcome.length) io.out(`${outcome.map((l) => `  ${l}`).join('\n')}\n`);
           if (!json && r.agentsToRepublish.length) {
             io.out(`${r.target.label}: a published agent keeps the copy of its tools it was published with. Publish these agents again in Autessa so they run the tools this deploy changed: ${r.agentsToRepublish.join(', ')}\n`);
           }

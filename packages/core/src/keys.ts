@@ -36,7 +36,10 @@ function developer(prefix: string, feature: string, action: string): KeyRequirem
   return { prefix, feature, action, key: 'developer', need: DEVELOPER_NEED, setIn: SET_API_KEY };
 }
 
-/** A row for items people share (tables, Drives, agents): the developer key reaches the ones its owner can open. */
+/** The rows for items people share (tables, Drives, agents): the developer key reaches the ones its owner can open. */
+const SHARED = new Set(['/clients/autessadb/', '/clients/autessadb-drive/', '/clients/agents/']);
+
+/** A row for one of those. */
 function shared(prefix: string, feature: string, action: string, item: string, items: string): KeyRequirement {
   const need = `Use a developer key from ${DEVELOPER_KEY_URL}. It acts as you, so it reaches only the ${items} you can open: ask whoever owns this ${item} to share it with you, or ask a company admin. Older free keys don't reach ${items}, so create a new one`;
   return { prefix, feature, action, key: 'developer', need, setIn: SET_API_KEY };
@@ -67,6 +70,14 @@ export const KEY_REQUIREMENTS: readonly KeyRequirement[] = [
     '. A deploy key with "Run agents locally" also works',
   ),
   admin('/clients/phone/', 'Phone', 'manage phone numbers', 'Phone numbers'),
+  {
+    prefix: '/clients/webinars/',
+    feature: 'Webinars',
+    action: 'manage webinars',
+    key: 'developer',
+    need: `Use a developer key from ${DEVELOPER_KEY_URL}, or a key from Settings > API keys with Webinars turned on. It acts as you, so you need the Webinars permission in the company: a company admin gives it on the Team page. Free keys made before Webinars was added don't have it, so create a new one`,
+    setIn: SET_API_KEY,
+  },
   {
     prefix: '/clients/cards/',
     feature: 'Agent Cards',
@@ -100,22 +111,39 @@ export function keyRequirementFor(path: string | undefined): KeyRequirement | un
 /**
  * The plain-language hint for a key problem on `path`: which feature, which key works, and where to set it.
  * `reason` is `missing` when no key was given, else `reach` (the key was refused for this call: it is wrong,
- * expired, or can't use this feature). Undefined when no row covers the path.
+ * expired, or can't use this feature). Undefined when no row covers the path, and when the server's message already
+ * says what is wrong: then another key is not the answer. With `status` 401 the key itself was refused, so the hint isn't
+ * about one tool or table the message names.
  */
 export function keyHintFor(
   path: string | undefined,
   reason: 'missing' | 'reach' = 'reach',
   serverMessage?: string,
+  status?: number,
 ): string | undefined {
   const r = keyRequirementFor(path);
   if (!r) return undefined;
+  if (reason === 'reach' && saysWhy(serverMessage)) return undefined;
+  if (reason === 'reach' && isWrongKey(serverMessage) && !SHARED.has(r.prefix)) {
+    return `The key is wrong, or it was deleted. Use the whole key${r.key === 'deploy' ? '' : ', <keyId>:<secret>'}. ${r.setIn}`;
+  }
   // The server refused one tool, table, Drive or agent, not the whole feature: the key is the right kind.
-  const item = reason === 'reach' ? deniedItem(serverMessage) : undefined;
+  const item = reason === 'reach' && status !== 401 ? deniedItem(serverMessage) : undefined;
   if (item) {
     return `This key can reach ${r.feature}, but isn't allowed to use this ${item}. Ask whoever owns it to share it with you, or ask a company admin to give the key access in Settings > API keys.`;
   }
   const lead = reason === 'missing' ? `${r.feature} needs a key.` : `This key can't ${r.action} (${r.feature}).`;
   return `${lead} ${r.need}. ${r.setIn}`;
+}
+
+/** True when the message names the permission that is missing, or says that the key is turned off. */
+function saysWhy(serverMessage: string | undefined): boolean {
+  return /\b[A-Z]+(?:_[A-Z]+)+\b|\bdisabled\b/.test(serverMessage ?? '');
+}
+
+/** True for the answer to a key that doesn't exist, or that isn't the whole key. */
+function isWrongKey(serverMessage: string | undefined): boolean {
+  return /\binvalid (?:api key|or expired credential)\b/i.test(serverMessage ?? '');
 }
 
 /** The item a 403 names when the key may use the feature but not that one resource ("this tool", "this Drive"). */

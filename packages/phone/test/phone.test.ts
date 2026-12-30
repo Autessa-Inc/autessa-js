@@ -42,11 +42,11 @@ describe('Phone', () => {
 
   it('connectExternalAgent posts EXTERNAL_AGENT routing and requires wss://', async () => {
     const mock = mockFetch([{ json: { numberId: 'n1', phoneNumber: '+15555550100' } }]);
-    await make(mock).connectExternalAgent({ numberId: 'n1', url: 'wss://agent.example.test/ws', mode: 'AUDIO', firewall: true, redactAfterCall: true });
+    await make(mock).connectExternalAgent({ numberId: 'n1', url: 'wss://agent.example.test/ws', mode: 'AUDIO', firewallId: 'fw_support', redactAfterCall: true });
     expect(mock.calls[0]!.url.pathname).toBe('/clients/phone/numbers/n1/routing');
     expect(mock.calls[0]!.body).toEqual({
       routingType: 'EXTERNAL_AGENT',
-      externalAgent: { url: 'wss://agent.example.test/ws', mode: 'AUDIO', firewall: true, redactAfterCall: true },
+      externalAgent: { url: 'wss://agent.example.test/ws', mode: 'AUDIO', firewallId: 'fw_support', redactAfterCall: true },
     });
     await expect(make(mockFetch([])).connectExternalAgent({ numberId: 'n1', url: 'http://x', mode: 'AUDIO' })).rejects.toThrow(/wss/);
   });

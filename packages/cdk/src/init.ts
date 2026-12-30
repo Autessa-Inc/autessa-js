@@ -22,7 +22,7 @@ const NAME = /^[A-Za-z][A-Za-z0-9_-]{0,63}$/;
 /** `order-helper` becomes `OrderHelper`. */
 export function agentIdFor(name: string): string {
   const id = name.split(/[-_]+/).filter(Boolean).map((p) => p[0]!.toUpperCase() + p.slice(1)).join('');
-  return ['Lookup', 'Guardrails'].includes(id) ? `${id}Agent` : id;
+  return id === 'Lookup' ? `${id}Agent` : id;
 }
 
 function files(name: string, agent: string): Record<string, string> {
@@ -32,7 +32,7 @@ function files(name: string, agent: string): Record<string, string> {
 //   npx autessa-cdk chat ${agent}  talk to it here, on Autessa's models
 //   npx autessa-cdk diff --stage dev     see what a deploy would change
 //   npx autessa-cdk deploy --stage dev
-import { Agent, FirewallPolicy, Project, Tool } from '@autessa/cdk';
+import { Agent, Project, Tool } from '@autessa/cdk';
 
 const project = new Project({ name: '${name}' });
 
@@ -44,26 +44,16 @@ const lookup = new Tool(project, 'Lookup', {
     properties: { orderId: { type: 'string', description: 'The order id, for example A1001' } },
     required: ['orderId'],
   },
-});
-
-// Blocks prompt injection in what users say and in what tools return.
-const guardrails = new FirewallPolicy(project, 'Guardrails', {
-  policy: {
-    mode: 'ENFORCE',
-    injectionThreshold: 0.7,
-    rules: [{
-      id: 'block-injection', name: 'Block prompt injection', enabled: true, type: 'ACTION',
-      phases: ['USER_INPUT', 'TOOL_RESULT'], match: 'ALL',
-      conditions: [{ field: 'injection.score', op: 'gte', value: 0.7 }], action: 'BLOCK',
-    }],
-  },
+  // Stops a result that has hidden instructions for the agent in it.
+  toolCallChecks: { promptInjectionInResults: 'BLOCK' },
 });
 
 new Agent(project, '${agent}', {
   instructions: 'You help customers with their orders. Look the order up before you answer, and keep replies short. Never read out payment details.',
   model: 'small',
   tools: [lookup],
-  firewall: guardrails,
+  // Stops a message that tries to give the agent new instructions. Every setting that isn't here only records, or is off.
+  firewall: { userInputs: { promptInjection: 'BLOCK' } },
 });
 
 export default project;
@@ -126,12 +116,12 @@ cases:
         diff: 'autessa-cdk diff --stage dev',
         deploy: 'autessa-cdk deploy --stage dev',
       },
-      devDependencies: { '@autessa/cdk': '^0.4.2' },
+      devDependencies: { '@autessa/cdk': '^0.5.0' },
     }, null, 2)}\n`,
     '.gitignore': '.autessa/\nnode_modules/\n.env.test\n',
     'README.md': `# ${name}
 
-An Autessa agent, defined in \`autessa.config.ts\`: the agent \`${agent}\`, one tool (\`tools/lookup.as\`) and a firewall policy.
+An Autessa agent, defined in \`autessa.config.ts\`: the agent \`${agent}\`, one tool (\`tools/lookup.as\`) and the agent's firewall config.
 
 ## 1. Test it
 

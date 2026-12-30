@@ -5,6 +5,7 @@
 import { normalizePredicate, type Json } from './db';
 import { wrapScript } from './prelude';
 import { findUnknownSdkUses } from './sdk-names';
+import { firewallProblems } from './firewall';
 
 /**
  * The deploy server's default limit on a project's resources (every resources.* entry: tables, tools, agents,
@@ -189,7 +190,7 @@ export function checkManifest(input: CheckInput): CheckResult {
     const gate = t.tool?.authGate;
     if (gate) {
       walkRefs(where, gate);
-      if (gate.enabled !== false && (gate.methods ?? []).includes('APP_RECORD') && (!gate.verifierToolId || !(gate.verifyFields ?? []).length)) {
+      if (gate.status === 'ON' && (gate.methods ?? []).includes('APP_RECORD') && (!gate.verifierToolId || !(gate.verifyFields ?? []).length)) {
         error('BAD_GATE', `${where}: an APP_RECORD gate needs verifierToolId and verifyFields.`);
       }
     }
@@ -449,7 +450,7 @@ export function checkManifest(input: CheckInput): CheckResult {
   for (const g of p.grants ?? []) {
     const kind = kindOf.get(String(g.resource));
     if (!kind || kind === 'roles' || kind === 'teams') error('BAD_REFERENCE', `A grant names "${String(g.resource)}", which is not a project resource.`);
-    else if (['content', 'upgradeSteps', 'liveCounts', 'changeLogs', 'bucketFeeds', 'checks', 'uploadTables', 'notifyTargets', 'metrics', 'alarms', 'archives'].includes(kind)) error('BAD_GRANT', `A grant names "${String(g.resource)}" (${kind}), which has no sharing. Grants can name types, secretRefs, appKeys, phoneNumbers and workQueues among the project's other resources.`);
+    else if (['content', 'upgradeSteps', 'liveCounts', 'changeLogs', 'bucketFeeds', 'checks', 'uploadTables', 'notifyTargets', 'metrics', 'alarms', 'archives', 'externalAgents', 'companyFirewallSettings'].includes(kind)) error('BAD_GRANT', `A grant names "${String(g.resource)}" (${kind}), which has no sharing. Grants can name types, secretRefs, appKeys, phoneNumbers and workQueues among the project's other resources.`);
     const level = String(g.level).toUpperCase();
     if (!LEVELS.includes(level)) error('BAD_GRANT', `Unknown level "${String(g.level)}": use VIEW, USE, EDIT or ADMIN, or REVEAL on a secretRef.`);
     else if (kind === 'secretRefs' && !['VIEW', 'READ', 'USE', 'WRITE', 'REVEAL'].includes(level)) error('BAD_GRANT', `Grant on "${String(g.resource)}": Secrets are shared for use: give USE, or REVEAL on a secret marked revealable. Manage a secret in Autessa.`);
@@ -461,9 +462,7 @@ export function checkManifest(input: CheckInput): CheckResult {
       if (!['tables', 'tools', 'agents', 'managers', 'webhooks'].includes(kindOf.get(String(ref)) ?? '')) error('BAD_REFERENCE', `apiKeyScopes "${String(k.keyName)}": "${String(ref)}" is not a project table, tool, agent, manager or webhook.`);
     }
   }
-  for (const f of m.firewallPolicies ?? []) {
-    if (kindOf.get(String(f.agent)) !== 'agents') error('BAD_REFERENCE', `firewallPolicies: "${String(f.agent)}" is not a project agent.`);
-  }
+  for (const problem of firewallProblems(m)) error('BAD_FIREWALL', problem);
 
   // Apps
   for (const a of m.apps ?? []) {
