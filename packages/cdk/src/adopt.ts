@@ -13,7 +13,7 @@ import { beforeDeploy } from './harness/tests';
 import type { Finding } from './harness/core/checks';
 
 /** The deploy action the written workflow uses, pinned by commit like the projects that use it. */
-export const DEPLOY_ACTION = 'Autessa-Inc/autessa-deploy-action@6c0501f82496f969558c68ff7fad24774c7dd56a';
+export const DEPLOY_ACTION = 'Autessa-Inc/autessa-deploy-action@658b41b5a38c9c322e6c4c4b7993f8b1fc128513';
 const CHECKOUT_ACTION = 'actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2';
 
 /** Written to autessa.stages.yaml when the stage isn't in one already and no --tenant is given. */
@@ -404,7 +404,7 @@ export async function adoptApp(appQuery: string, opts: AdoptAppOptions): Promise
           diff: `autessa-cdk diff --stage ${def.name}`,
           deploy: `autessa-cdk deploy --stage ${def.name}`,
         },
-        devDependencies: { '@autessa/cdk': '^0.5.0' },
+        devDependencies: { '@autessa/cdk': '^0.5.1' },
       },
       null,
       2,

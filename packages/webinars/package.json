@@ -1,6 +1,6 @@
 {
   "name": "@autessa/webinars",
-  "version": "0.5.0",
+  "version": "0.5.1",
   "description": "Autessa Webinars: create webinars, add speakers, read registrants, polls and questions, share, edit and translate recordings, sync registrations to a webhook or HubSpot, and embed the live webinar on your own site.",
   "license": "Apache-2.0",
   "author": "Autessa, Inc.",
@@ -48,6 +48,6 @@
     "typecheck": "tsc -p tsconfig.json"
   },
   "dependencies": {
-    "@autessa/core": "^0.5.0"
+    "@autessa/core": "^0.5.1"
   }
 }

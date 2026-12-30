@@ -1,6 +1,6 @@
 {
   "name": "@autessa/connectors",
-  "version": "0.5.0",
+  "version": "0.5.1",
   "description": "Connect Autessa to any service that has an API, and call it with the sign-in handled for you.",
   "license": "Apache-2.0",
   "author": "Autessa, Inc.",
@@ -26,5 +26,5 @@
     "build": "tsup",
     "typecheck": "tsc -p tsconfig.json"
   },
-  "dependencies": { "@autessa/core": "^0.5.0" }
+  "dependencies": { "@autessa/core": "^0.5.1" }
 }
